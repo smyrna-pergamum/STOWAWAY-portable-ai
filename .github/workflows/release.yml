@@ -78,13 +78,16 @@ jobs:
           - { target: windows-arm64, os: windows-11-arm }
           - { target: linux-x64, os: ubuntu-22.04 }
           - { target: linux-arm64, os: ubuntu-22.04-arm }
-          - { target: macos-arm64, os: macos-15 }
-          - { target: macos-x64, os: macos-15-intel }
+          # arm64 macOS runners are not available to this account: cross-compile on the Intel runner.
+          - { target: macos-arm64, os: macos-15-intel, rust: aarch64-apple-darwin }
+          - { target: macos-x64, os: macos-15-intel, rust: x86_64-apple-darwin }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust || '' }}
       - uses: Swatinem/rust-cache@v2
         with:
           key: app-${{ matrix.target }}
@@ -108,8 +111,8 @@ jobs:
       - name: Build (macOS app)
         if: runner.os == 'macOS'
         run: |
-          (cd app/src-tauri && npx tauri build --bundles app)
-          tar -C target/release/bundle/macos -czf stowaway-app-${{ matrix.target }}.tar.gz Stowaway.app
+          (cd app/src-tauri && npx tauri build --bundles app --target ${{ matrix.rust }})
+          tar -C target/${{ matrix.rust }}/release/bundle/macos -czf stowaway-app-${{ matrix.target }}.tar.gz Stowaway.app
       - uses: actions/upload-artifact@v4
         with:
           name: app-${{ matrix.target }}
