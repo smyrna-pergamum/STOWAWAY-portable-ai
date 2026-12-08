@@ -15,8 +15,9 @@ No internet, no installation, no account.</p>
 > your AI to whatever computer you plug it into.
 
 > [!IMPORTANT]
-> **Status: v0.1 in development.** Stowaway Builder and the Stowaway app are written and tested on a real USB
-> stick; the first installable release is being prepared. See the [roadmap](#roadmap).
+> **Status: v0.1.0 released — experimental.** Stowaway Builder (Windows x64 and ARM64) and the Stowaway app for
+> Windows, macOS and Linux are on the [releases page](https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/tag/v0.1.0).
+> Builds are not signed yet, and only Windows has been tested on real hardware. See the [roadmap](#roadmap).
 
 ## What it is
 
