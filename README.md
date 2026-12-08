@@ -6,6 +6,9 @@
 Put a local AI model — and a coding agent — on a USB stick. Plug it into any computer, double-click, and work.
 No internet, no installation, no account.</p>
 
+<p align="center"><a href="https://smyrna-pergamum.github.io/STOWAWAY-portable-ai/"><b>🌐 Website</b></a> ·
+<a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/tag/v0.1.0"><b>Download v0.1.0</b></a></p>
+
 <p align="center"><img src="docs/screenshots/app-agent-dark.jpg" alt="The Stowaway app on a USB stick: the agent fixed a bug and asks before running a command"></p>
 
 > A *stowaway* slips on board and travels wherever the ship goes. STOWAWAY rides on your USB stick and brings
@@ -139,6 +142,7 @@ Full details: [DESIGN.md §12](DESIGN.md) (the design document is in Turkish).
 | [`ui/app.html`](ui/app.html) | Stowaway app prototype |
 | [`ui/theme.css`](ui/theme.css) | Shared light/dark theme |
 | [`assets/icon.svg`](assets/icon.svg) | App icon |
+| [`docs/`](docs) | [Website](https://smyrna-pergamum.github.io/STOWAWAY-portable-ai/) (GitHub Pages) |
 | [`docs/screenshots/`](docs/screenshots) | Screenshots |
 
 ## Credits
