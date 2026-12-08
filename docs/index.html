@@ -28,7 +28,7 @@
     --mono: "JetBrains Mono", ui-monospace, monospace;
   }
   * { box-sizing: border-box; }
-  html { background: var(--ink); color: var(--paper); scroll-behavior: smooth; }
+  html { background: var(--ink); color: var(--paper); scroll-behavior: smooth; overflow-x: clip; }
   body { margin: 0; font: 400 18px/1.55 var(--display); overflow-x: hidden; -webkit-font-smoothing: antialiased; }
   a { color: inherit; }
   img { max-width: 100%; display: block; }
@@ -480,7 +480,7 @@
     g.fillStyle = '#050a12';
     g.fillRect(0, 0, 1024, 1024);
     g.drawImage(art, 0, 0, 1024, 1024);
-    const globe = FX && FX.SnowGlobe(host, { image: c, size: 0.8, snowCount: reduced ? 4000 : 9000, intro: !reduced, onShake: drop });
+    const globe = FX && FX.SnowGlobe(host, { image: c, size: 0.8, bleed: 0.45, snowCount: reduced ? 4000 : 9000, intro: !reduced, onShake: drop });
     if (!globe) {
       const f = document.createElement('div');
       f.className = 'globe-fallback';

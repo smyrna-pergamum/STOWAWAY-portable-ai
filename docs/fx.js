@@ -1343,7 +1343,8 @@ void main() {
         shadow: 0.6,
         intro: true,
         theme: 'dark',
-        onShake: null
+        onShake: null,
+        bleed: 0
       },
       options
     );
@@ -1355,6 +1356,16 @@ void main() {
     canvas.className = 'snow-globe__canvas';
     host.classList.add('snow-globe');
     host.appendChild(canvas);
+    // bleed > 0: the canvas reaches past the host on every side, so a dragged globe is never cut off.
+    // It then ignores the pointer; the host (the globe's resting box) takes the events.
+    const bleed = Math.max(0, o.bleed || 0);
+    const target = bleed ? host : canvas;
+    if (bleed) {
+      canvas.style.inset = `${-bleed * 100}%`;
+      canvas.style.width = canvas.style.height = `${(1 + 2 * bleed) * 100}%`;
+      canvas.style.pointerEvents = 'none';
+      host.style.touchAction = 'none';
+    }
     const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false });
     if (!gl) {
       canvas.remove();
@@ -1727,7 +1738,7 @@ void main() {
 
     const geometry = () => {
       const l = live.current;
-      const R = (Math.min(width, height) * Math.max(0.2, Math.min(0.95, l.size))) / 2;
+      const R = ((Math.min(width, height) / (1 + 2 * bleed)) * Math.max(0.2, Math.min(0.95, l.size))) / 2;
       const focal = height / 2 / Math.tan((30 * Math.PI) / 360);
       const cam = [width / 2, height / 2, focal];
       const center = [width / 2 + globe.x, height / 2 + R * 0.09 + globe.y, 0];
@@ -1839,7 +1850,7 @@ void main() {
     };
 
     const resize = () => {
-      const rect = host.getBoundingClientRect();
+      const rect = canvas.getBoundingClientRect();
       width = Math.max(1, rect.width);
       height = Math.max(1, rect.height);
       ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -1933,7 +1944,7 @@ void main() {
       drag.sy = p.y;
       drag.ox = globe.x;
       drag.oy = globe.y;
-      canvas.setPointerCapture(event.pointerId);
+      target.setPointerCapture(event.pointerId);
       host.classList.add('is-dragging');
       wake();
     };
@@ -1947,13 +1958,16 @@ void main() {
         const limit = g.R * 0.9;
         const len = Math.hypot(dx, dy);
         const k = len > limit ? limit / len + (1 - limit / len) * 0.25 : 1;
-        globe.tx = drag.ox + dx * k;
-        globe.ty = drag.oy + dy * k;
+        // Keep the whole sphere (plus room for the spring's overshoot) inside the canvas.
+        const roomX = Math.max(0, width / 2 - g.R * 1.2);
+        const roomY = Math.max(0, height / 2 - g.R * 1.3);
+        globe.tx = Math.max(-roomX, Math.min(roomX, drag.ox + dx * k));
+        globe.ty = Math.max(-roomY, Math.min(roomY, drag.oy + dy * k));
         wake();
         return;
       }
       const inside = insideGlobe(p);
-      canvas.style.cursor = inside ? 'grab' : '';
+      target.style.cursor = inside ? 'grab' : '';
       if (inside && lastPointer && event.pointerType === 'mouse') {
         const dt = Math.max(0.008, (event.timeStamp - lastPointer.t) / 1000);
         const speed = Math.hypot(p.x - lastPointer.x, p.y - lastPointer.y) / dt / geometry().R;
@@ -1990,11 +2004,11 @@ void main() {
       if (visible) wake();
     });
     io.observe(host);
-    canvas.addEventListener('pointerdown', onDown);
-    canvas.addEventListener('pointermove', onMove);
-    canvas.addEventListener('pointerup', onUp);
-    canvas.addEventListener('pointercancel', onUp);
-    canvas.addEventListener('pointerleave', onLeave);
+    target.addEventListener('pointerdown', onDown);
+    target.addEventListener('pointermove', onMove);
+    target.addEventListener('pointerup', onUp);
+    target.addEventListener('pointercancel', onUp);
+    target.addEventListener('pointerleave', onLeave);
     resize();
 
     return {
@@ -2012,11 +2026,11 @@ void main() {
         cancelAnimationFrame(raf);
         observer.disconnect();
         io.disconnect();
-        canvas.removeEventListener('pointerdown', onDown);
-        canvas.removeEventListener('pointermove', onMove);
-        canvas.removeEventListener('pointerup', onUp);
-        canvas.removeEventListener('pointercancel', onUp);
-        canvas.removeEventListener('pointerleave', onLeave);
+        target.removeEventListener('pointerdown', onDown);
+        target.removeEventListener('pointermove', onMove);
+        target.removeEventListener('pointerup', onUp);
+        target.removeEventListener('pointercancel', onUp);
+        target.removeEventListener('pointerleave', onLeave);
         gl.deleteTexture(imageTexture);
         gl.deleteTexture(pileTexture);
         gl.deleteTexture(interiorTexture);
