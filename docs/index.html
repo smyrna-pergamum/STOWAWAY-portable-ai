@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STOWAWAY — your AI, wherever you go</title>
+<meta name="description" content="Put a local AI model and a coding agent on a USB stick. Plug it into any computer, double-click, and work. No internet, no installation, no account.">
+<meta name="theme-color" content="#0e100f">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #0e100f;
+    --ink-2: #191c1a;
+    --ink-3: #2a2e2b;
+    --paper: #fffce1;
+    --muted: #a5a28f;
+    --green: #0ae448;
+    --lilac: #9d95ff;
+    --orange: #ff8709;
+    --pink: #fec5fb;
+    --sky: #00bae2;
+    --lime: #abff84;
+    --radius: 22px;
+    --display: "Bricolage Grotesque", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--ink); color: var(--paper); scroll-behavior: smooth; }
+  body { margin: 0; font: 400 18px/1.55 var(--display); overflow-x: hidden; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  img { max-width: 100%; display: block; }
+  :focus-visible { outline: 3px solid var(--green); outline-offset: 3px; border-radius: 6px; }
+  .wrap { width: min(1240px, 100% - 48px); margin: 0 auto; }
+  .mono { font-family: var(--mono); font-size: 13px; letter-spacing: .04em; text-transform: uppercase; }
+  .skip { position: absolute; left: -999px; top: 8px; background: var(--paper); color: var(--ink); padding: 8px 14px; border-radius: 99px; z-index: 200; }
+  .skip:focus { left: 12px; }
+
+  /* fluid ink + globe */
+  .splash-cursor { position: fixed; inset: 0; pointer-events: none; }
+  .splash-cursor__canvas { width: 100%; height: 100%; display: block; }
+  .snow-globe { position: relative; }
+  .snow-globe__canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  .snow-globe.is-dragging .snow-globe__canvas { cursor: grabbing !important; }
+
+  /* nav */
+  header.nav { position: fixed; top: 14px; left: 0; right: 0; z-index: 60; pointer-events: none; }
+  .nav .bar { pointer-events: auto; display: flex; align-items: center; gap: 14px; padding: 8px 10px 8px 14px; border-radius: 99px;
+    background: rgba(14,16,15,.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(255,252,225,.1); }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; letter-spacing: .02em; }
+  .brand img { width: 30px; height: 30px; }
+  .nav .links { display: flex; gap: 4px; margin-left: auto; }
+  .nav .links a { text-decoration: none; padding: 8px 14px; border-radius: 99px; font-weight: 600; font-size: 15px; }
+  .nav .links a:hover { background: var(--ink-3); }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 99px; font: 600 13px/1 var(--mono);
+    letter-spacing: .05em; text-transform: uppercase; color: var(--ink); background: var(--orange); white-space: nowrap; }
+  .pill.green { background: var(--green); } .pill.lilac { background: var(--lilac); } .pill.pink { background: var(--pink); }
+  .pill.sky { background: var(--sky); } .pill.lime { background: var(--lime); }
+  .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: blink 1.4s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  .icon-btn { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,252,225,.18); background: var(--ink-2); color: var(--paper);
+    display: grid; place-items: center; cursor: pointer; }
+  .icon-btn:hover { background: var(--ink-3); }
+  .icon-btn svg { width: 18px; height: 18px; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; padding: 16px 26px; border-radius: 99px; font-weight: 800; font-size: 18px;
+    text-decoration: none; border: 2px solid transparent; transition: transform .2s; }
+  .btn:hover { transform: translateY(-2px); }
+  .btn.primary { background: var(--green); color: var(--ink); }
+  .btn.ghost { border-color: rgba(255,252,225,.35); }
+  .btn svg { width: 20px; height: 20px; }
+
+  /* hero */
+  .hero { min-height: 100vh; min-height: 100svh; display: grid; grid-template-columns: 1.1fr .9fr; align-items: center; gap: 24px; padding-top: 110px; padding-bottom: 40px; }
+  .hero h1 { font-size: clamp(56px, 9.2vw, 148px); line-height: .88; letter-spacing: -.045em; font-weight: 800; margin: 22px 0 26px; }
+  .hero h1 .row { display: block; overflow: hidden; padding-bottom: .06em; }
+  .hero h1 em { font-style: normal; color: var(--green); }
+  .hero p.lede { font-size: clamp(18px, 1.6vw, 22px); max-width: 30em; color: #e9e6cc; margin: 0 0 32px; }
+  .hero .cta { display: flex; flex-wrap: wrap; gap: 12px; }
+  .globe { aspect-ratio: 1; width: 100%; max-width: 620px; justify-self: center; }
+  .globe-hint { text-align: center; color: var(--muted); margin-top: -10px; }
+  .globe-fallback { position: absolute; inset: 12%; border-radius: 50%; background: url(icon.svg) center/70% no-repeat, radial-gradient(circle at 40% 30%, #1f3b55, #070d16); }
+
+  /* marquee */
+  .marquee { border-block: 1px solid var(--ink-3); overflow: hidden; padding: 22px 0; }
+  .marquee .track { display: flex; gap: 48px; width: max-content; font-size: clamp(28px, 4vw, 54px); font-weight: 800; letter-spacing: -.03em; }
+  .marquee .track span { display: inline-flex; align-items: center; gap: 48px; }
+  .marquee .track i { width: 22px; height: 22px; border-radius: 50%; display: inline-block; background: var(--green); }
+  .marquee .track span:nth-child(3n+2) i { background: var(--lilac); }
+  .marquee .track span:nth-child(3n) i { background: var(--orange); }
+
+  section { padding: 130px 0; }
+  .eyebrow { color: var(--muted); margin-bottom: 18px; display: block; }
+  h2 { font-size: clamp(44px, 7vw, 108px); line-height: .92; letter-spacing: -.04em; font-weight: 800; margin: 0 0 28px; }
+  h2 .hl { color: var(--lilac); }
+  .intro { max-width: 40em; color: #e9e6cc; font-size: 20px; }
+
+  /* steps (pinned horizontal) */
+  .steps { padding: 0; }
+  .steps .pin { height: 100vh; height: 100svh; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+  .steps .head { margin-bottom: 40px; }
+  .steps .head h2 { margin: 0; }
+  .steps .rail { display: flex; gap: 28px; width: max-content; padding-left: max(24px, calc((100vw - 1240px) / 2)); padding-right: 10vw; }
+  .step { width: min(560px, 82vw); min-height: 380px; border-radius: var(--radius); padding: 36px; color: var(--ink); display: flex; flex-direction: column; position: relative; }
+  .step:nth-child(1) { background: var(--green); } .step:nth-child(2) { background: var(--lilac); }
+  .step:nth-child(3) { background: var(--orange); } .step:nth-child(4) { background: var(--pink); }
+  .step .num { font: 800 120px/.8 var(--display); letter-spacing: -.06em; opacity: .9; }
+  .step h3 { font-size: 40px; line-height: 1; letter-spacing: -.03em; margin: auto 0 12px; }
+  .step p { margin: 0; font-size: 18px; max-width: 26em; }
+  .step code { font-family: var(--mono); font-size: 15px; background: rgba(14,16,15,.12); padding: 1px 6px; border-radius: 6px; }
+
+  /* features */
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 56px; }
+  .card { background: var(--ink-2); border: 1px solid var(--ink-3); border-radius: var(--radius); padding: 30px; position: relative; overflow: hidden; min-height: 290px; display: flex; flex-direction: column; }
+  .card h3 { font-size: 30px; line-height: 1.05; letter-spacing: -.02em; margin: 22px 0 12px; }
+  .card p { margin: 0; color: #d9d6bd; font-size: 17px; }
+  .card .glow { position: absolute; width: 240px; height: 240px; border-radius: 50%; right: -90px; bottom: -110px; filter: blur(40px); opacity: .35; }
+  .card.wide { grid-column: span 2; }
+  .perm { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 22px; }
+  .perm span { padding: 8px 14px; border-radius: 99px; border: 1px solid var(--ink-3); font-size: 14px; font-weight: 600; background: var(--ink); }
+  .perm span:first-child { background: var(--paper); color: var(--ink); }
+
+  /* numbers */
+  .numbers { background: var(--paper); color: var(--ink); border-radius: 40px; margin: 0 12px; }
+  .numbers h2 .hl { color: #6b5cff; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin-top: 60px; border-top: 2px solid var(--ink); }
+  .stat { padding: 28px 18px 10px 0; border-right: 2px solid var(--ink); }
+  .stat:last-child { border-right: 0; }
+  .stat:not(:first-child) { padding-left: 22px; }
+  .stat b { display: block; font-size: clamp(54px, 7vw, 112px); line-height: .9; letter-spacing: -.05em; font-weight: 800; }
+  .stat b small { font-size: .4em; letter-spacing: -.02em; margin-left: 4px; }
+  .stat > span { display: block; margin-top: 14px; font-size: 16px; max-width: 16em; }
+  .footnote { margin-top: 40px; font-size: 15px; color: #4b4a3f; max-width: 60em; }
+
+  /* screens */
+  .shots { display: grid; grid-template-columns: 1.4fr 1fr; gap: 18px; margin-top: 56px; perspective: 1400px; }
+  .shot { margin: 0; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--ink-3); background: var(--ink-2); }
+  .shot img { width: 100%; height: auto; }
+  .shot figcaption { padding: 14px 20px; color: var(--muted); font-size: 15px; }
+  .shots .stack { display: grid; gap: 18px; }
+
+  /* download */
+  .download { text-align: center; }
+  .download h2 { font-size: clamp(56px, 11vw, 180px); }
+  .dl { display: grid; grid-template-columns: repeat(2, minmax(0, 360px)); justify-content: center; gap: 18px; margin: 48px auto 26px; }
+  .dl a { text-decoration: none; background: var(--ink-2); border: 1px solid var(--ink-3); border-radius: var(--radius); padding: 26px; text-align: left; display: block; transition: border-color .2s, transform .2s; }
+  .dl a:hover { border-color: var(--green); transform: translateY(-3px); }
+  .dl a b { display: block; font-size: 26px; letter-spacing: -.02em; }
+  .dl a span { color: var(--muted); font-size: 15px; }
+  .note { color: var(--muted); font-size: 15px; max-width: 46em; margin: 0 auto; }
+
+  /* roadmap */
+  .road { list-style: none; padding: 0; margin: 56px 0 0; border-top: 1px solid var(--ink-3); }
+  .road li { display: grid; grid-template-columns: 140px 1fr; gap: 24px; padding: 26px 0; border-bottom: 1px solid var(--ink-3); align-items: baseline; }
+  .road li b { font-size: 34px; letter-spacing: -.03em; }
+  .road li.now b { color: var(--green); }
+  .road li p { margin: 0; font-size: 19px; color: #e9e6cc; }
+
+  footer { border-top: 1px solid var(--ink-3); padding: 60px 0 80px; color: var(--muted); font-size: 15px; }
+  footer .cols { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; }
+  footer h4 { color: var(--paper); font-size: 18px; margin: 0 0 10px; }
+  footer p { margin: 0 0 12px; }
+
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: 1fr; padding-top: 100px; text-align: left; }
+    .globe { max-width: 440px; }
+    .grid { grid-template-columns: 1fr; }
+    .card.wide { grid-column: auto; }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stat { border-right: 0; border-bottom: 2px solid var(--ink); padding-left: 0 !important; }
+    .shots { grid-template-columns: 1fr; }
+    .dl { grid-template-columns: 1fr; }
+    .road li { grid-template-columns: 1fr; gap: 6px; }
+    footer .cols { grid-template-columns: 1fr; }
+    .nav .links { display: none; }
+    .nav .bar .pill { margin-left: auto; }
+    .nav .bar { gap: 8px; }
+    section { padding: 90px 0; }
+    .steps .pin { height: auto; padding: 90px 0; }
+    .steps .rail { flex-direction: column; width: auto; padding: 0 24px; }
+    .step { width: 100%; min-height: 0; }
+    .step h3 { margin-top: 28px; }
+    .step .num { font-size: 80px; }
+  }
+  @media (max-width: 440px) {
+    .nav .brand .name { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="wrap bar">
+    <a class="brand" href="#top" aria-label="STOWAWAY home"><img src="icon.svg" alt=""><span class="name">STOWAWAY</span></a>
+    <span class="pill" title="This site and STOWAWAY v0.1 are experimental"><span class="dot"></span>Experimental</span>
+    <nav class="links" aria-label="Sections">
+      <a href="#how">How</a>
+      <a href="#features">Features</a>
+      <a href="#numbers">Tested</a>
+      <a href="#download">Download</a>
+    </nav>
+    <button class="icon-btn" id="sound" type="button" aria-pressed="true" aria-label="Splash sound on">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/><path class="mute" d="m22 9-6 6m0-6 6 6" style="display:none"/></svg>
+    </button>
+    <a class="icon-btn" href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai" aria-label="Source code on GitHub">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+    </a>
+  </div>
+</header>
+
+<main id="main">
+  <div class="wrap hero" id="top">
+    <div>
+      <span class="pill green">v0.1.0 · free &amp; open source</span>
+      <h1 id="headline"><span class="row">Your AI,</span><span class="row">wherever</span><span class="row"><em>you go.</em></span></h1>
+      <p class="lede">Put a local AI model — and a coding agent — on a USB stick. Plug it into any computer, double-click, and work. No internet, no installation, no account.</p>
+      <div class="cta">
+        <a class="btn primary" href="#download">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>
+          Get the builder</a>
+        <a class="btn ghost" href="#how">See how it works</a>
+      </div>
+    </div>
+    <div>
+      <div class="globe" id="globe" role="img" aria-label="A glass snow globe with the STOWAWAY icon inside. Click or drag it to shake the snow."></div>
+      <p class="globe-hint mono">Click or drag the globe to shake it</p>
+    </div>
+  </div>
+
+  <div class="marquee" aria-hidden="true">
+    <div class="track" id="marquee">
+      <span>Works offline<i></i></span><span>No install<i></i></span><span>No account<i></i></span>
+      <span>Windows · macOS · Linux<i></i></span><span>x64 &amp; ARM64<i></i></span><span>Asks before it acts<i></i></span>
+      <span>Works offline<i></i></span><span>No install<i></i></span><span>No account<i></i></span>
+      <span>Windows · macOS · Linux<i></i></span><span>x64 &amp; ARM64<i></i></span><span>Asks before it acts<i></i></span>
+    </div>
+  </div>
+
+  <section class="steps" id="how" aria-labelledby="how-title">
+    <div class="pin">
+      <div class="wrap head">
+        <span class="eyebrow mono">Think Rufus, but for AI models</span>
+        <h2 id="how-title">Four steps. <span class="hl">One stick.</span></h2>
+      </div>
+      <div class="rail" id="rail">
+        <article class="step"><span class="num">01</span><h3>Pick</h3><p>Open Stowaway Builder on Windows. Choose a USB drive, a GGUF model — from Hugging Face or your own disk — and the system you'll plug into.</p></article>
+        <article class="step"><span class="num">02</span><h3>Write</h3><p>It formats the stick as exFAT if you want, downloads llama.cpp, the agent and the model, checks every file with SHA-256 and writes the package.</p></article>
+        <article class="step"><span class="num">03</span><h3>Plug in</h3><p>On any computer, double-click <code>Stowaway</code> on the stick. It starts the model and opens the agent or the chat in one window.</p></article>
+        <article class="step"><span class="num">04</span><h3>Leave no trace</h3><p>Chats, sessions and logs stay on the USB. <b>Stop and exit</b> ends everything Stowaway started on that computer.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section id="features" aria-labelledby="features-title">
+    <div class="wrap">
+      <span class="eyebrow mono">What's on the stick</span>
+      <h2 id="features-title">An agent that <span class="hl">asks first.</span></h2>
+      <p class="intro">Stowaway Agent reads and edits files in a folder you pick and runs commands — and before it touches anything, it asks.</p>
+      <div class="grid">
+        <article class="card wide reveal">
+          <span class="pill green">Agent mode</span>
+          <h3>Give it a task, keep the last word.</h3>
+          <p>Find and fix a failing test, tidy a folder, write a script. Every change and every command waits for you.</p>
+          <div class="perm" aria-label="Permission choices"><span>Allow once</span><span>Always allow in this folder</span><span>Don't allow</span></div>
+          <div class="glow" style="background:var(--green)"></div>
+        </article>
+        <article class="card reveal">
+          <span class="pill lilac">Offline</span>
+          <h3>Nothing leaves the computer.</h3>
+          <p>The model runs from the stick. No online models, no outside connections, and nothing from the host's own AI setup.</p>
+          <div class="glow" style="background:var(--lilac)"></div>
+        </article>
+        <article class="card reveal">
+          <span class="pill orange">Files in</span>
+          <h3>Attach PDF, Word, text.</h3>
+          <p>Drop files on a task with the paperclip or by dragging them in. The text is read on the stick.</p>
+          <div class="glow" style="background:var(--orange)"></div>
+        </article>
+        <article class="card reveal">
+          <span class="pill pink">Documents out</span>
+          <h3>Reports as HTML, PDF or Word.</h3>
+          <p>Ask for a report and the agent writes it with the built-in <code>stowaway-doc</code> tool — fonts subset, offline.</p>
+          <div class="glow" style="background:var(--pink)"></div>
+        </article>
+        <article class="card reveal">
+          <span class="pill sky">Repair &amp; update</span>
+          <h3>It knows its own stick.</h3>
+          <p>The builder recognises a STOWAWAY drive, checks every file, repairs what's damaged and updates — without erasing your model or chats.</p>
+          <div class="glow" style="background:var(--sky)"></div>
+        </article>
+        <article class="card wide reveal">
+          <span class="pill lime">Chat &amp; browser</span>
+          <h3>Just talk, or look something up.</h3>
+          <p>Chat mode for plain conversation. A built-in web browser lets you send a page to the agent when you are online — and it works fine when you aren't.</p>
+          <div class="glow" style="background:var(--lime)"></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="numbers" id="numbers" aria-labelledby="numbers-title">
+    <div class="wrap">
+      <span class="eyebrow mono" style="color:#5d5b4c">Tested on a real stick · 8 Dec 2026</span>
+      <h2 id="numbers-title">Slow USB. <span class="hl">Real results.</span></h2>
+      <div class="stats">
+        <div class="stat"><b><span class="count" data-to="115">115</span><small>s</small></b><span>until Qwen3.5 4B was ready, started from a 22 MB/s stick on a laptop CPU</span></div>
+        <div class="stat"><b><span class="count" data-to="1">1</span><small>s</small></b><span>to start the agent from the USB, with the internet blocked</span></div>
+        <div class="stat"><b><span class="count" data-to="106">106</span><small>s</small></b><span>to find and repair two damaged files on an existing stick</span></div>
+        <div class="stat"><b><span class="count" data-to="0">0</span></b><span>outside connections — and nothing written to the host's user profile</span></div>
+      </div>
+      <p class="footnote">Windows 11, Ryzen 5 7430U, CPU only, Intenso 29 GB exFAT stick. On CPU the first agent answer takes minutes; GPU acceleration is next on the roadmap.</p>
+    </div>
+  </section>
+
+  <section id="screens" aria-labelledby="screens-title">
+    <div class="wrap">
+      <span class="eyebrow mono">Screens</span>
+      <h2 id="screens-title">Light, dark, <span class="hl">portable.</span></h2>
+      <div class="shots">
+        <figure class="shot reveal"><img src="screenshots/app-agent-dark.jpg" alt="The Stowaway app: the agent fixed a bug and asks before running a command" loading="lazy"><figcaption>Stowaway app · agent at work</figcaption></figure>
+        <div class="stack">
+          <figure class="shot reveal"><img src="screenshots/builder-light.jpg" alt="Stowaway Builder warning that FAT32 can't store a 5 GB model" loading="lazy"><figcaption>Builder · warns before it writes</figcaption></figure>
+          <figure class="shot reveal"><img src="screenshots/app-browser-light.jpg" alt="The built-in browser with a Send page to agent button" loading="lazy"><figcaption>Built-in browser</figcaption></figure>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="download" id="download" aria-labelledby="download-title">
+    <div class="wrap">
+      <span class="eyebrow mono">Release v0.1.0</span>
+      <h2 id="download-title">Pack it.</h2>
+      <div class="dl">
+        <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/download/v0.1.0/Stowaway-Builder-windows-x64-setup.exe"><b>Windows x64</b><span>Stowaway Builder · installer</span></a>
+        <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/download/v0.1.0/Stowaway-Builder-windows-arm64-setup.exe"><b>Windows ARM64</b><span>Stowaway Builder · installer</span></a>
+      </div>
+      <p class="note">The builder runs on Windows; the stick it makes runs on Windows, macOS and Linux (x64 and ARM64). Builds are not signed yet, so Windows may show a SmartScreen warning. This is an experimental release — keep a copy of anything important. <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/tag/v0.1.0">All files and release notes</a>.</p>
+    </div>
+  </section>
+
+  <section id="roadmap" aria-labelledby="roadmap-title">
+    <div class="wrap">
+      <span class="eyebrow mono">Roadmap</span>
+      <h2 id="roadmap-title">Where it <span class="hl">sails next.</span></h2>
+      <ol class="road">
+        <li class="now reveal"><b>v0.1</b><p>Builder for Windows x64 and ARM64, targets for every desktop system, agent and chat, files in and documents out, offline, repair and update.</p></li>
+        <li class="reveal"><b>v0.2</b><p>Vulkan, CUDA and Metal acceleration.</p></li>
+        <li class="reveal"><b>v0.3</b><p>Linux and macOS packages tested on real hardware.</p></li>
+        <li class="reveal"><b>v0.4</b><p>Several models on one stick.</p></li>
+        <li class="reveal"><b>v1.0</b><p>Signed builds.</p></li>
+      </ol>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap cols">
+    <div>
+      <a class="brand" href="#top"><img src="icon.svg" alt="">STOWAWAY</a>
+      <p style="margin-top:14px">A <i>stowaway</i> slips on board and travels wherever the ship goes. MIT licensed.</p>
+      <p><a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai">Source</a> · <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/blob/main/DESIGN.md">Design</a> · <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/issues">Issues</a></p>
+    </div>
+    <div>
+      <h4>Credits</h4>
+      <p>Built on <a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a> and <a href="https://github.com/anomalyco/opencode">OpenCode</a> (MIT). Models keep their own licenses.</p>
+      <p>The fluid cursor and the snow globe on this page are ported from <a href="https://reactbits.dev">React Bits</a> components by David Haz, used under the MIT + Commons Clause license. Animation by <a href="https://gsap.com">GSAP</a>.</p>
+    </div>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
+<script src="fx.js"></script>
+<script>
+(() => {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const FX = window.StowawayFX;
+
+  // ---- sound: a dew drop on every splash
+  const soundBtn = document.getElementById('sound');
+  let soundOn = localStorage.getItem('stowaway-sound') !== 'off';
+  let ctx = null, buffer = null, loading = null;
+  const loadSound = () => {
+    if (loading) return loading;
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    loading = fetch('dew.mp3').then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b)).then(d => (buffer = d)).catch(() => null);
+    return loading;
+  };
+  const fallback = new Audio('dew.mp3');
+  const drop = () => {
+    if (!soundOn) return;
+    loadSound();
+    if (ctx && buffer) {
+      if (ctx.state === 'suspended') ctx.resume();
+      const src = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      src.buffer = buffer;
+      src.playbackRate.value = 0.85 + Math.random() * 0.35;
+      gain.gain.value = 0.55;
+      src.connect(gain).connect(ctx.destination);
+      src.start();
+    } else {
+      const a = fallback.cloneNode();
+      a.volume = 0.55;
+      a.play().catch(() => {});
+    }
+  };
+  const paintSound = () => {
+    soundBtn.setAttribute('aria-pressed', String(soundOn));
+    soundBtn.setAttribute('aria-label', soundOn ? 'Splash sound on' : 'Splash sound off');
+    soundBtn.querySelector('.wave').style.display = soundOn ? '' : 'none';
+    soundBtn.querySelector('.mute').style.display = soundOn ? 'none' : '';
+  };
+  soundBtn.addEventListener('click', () => {
+    soundOn = !soundOn;
+    localStorage.setItem('stowaway-sound', soundOn ? 'on' : 'off');
+    paintSound();
+  });
+  paintSound();
+
+  // ---- fluid ink cursor
+  if (FX && !reduced) {
+    FX.SplashCursor({ rainbow: true, size: 1, force: 1, swirl: 3, trail: 1, clickSplash: true, zIndex: 55, onSplash: drop });
+  } else {
+    addEventListener('pointerdown', drop);
+  }
+
+  // ---- snow globe with the STOWAWAY icon inside
+  const host = document.getElementById('globe');
+  const art = new Image();
+  art.onload = () => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 1024;
+    const g = c.getContext('2d');
+    g.fillStyle = '#050a12';
+    g.fillRect(0, 0, 1024, 1024);
+    g.drawImage(art, 0, 0, 1024, 1024);
+    const globe = FX && FX.SnowGlobe(host, { image: c, size: 0.8, snowCount: reduced ? 4000 : 9000, intro: !reduced, onShake: drop });
+    if (!globe) {
+      const f = document.createElement('div');
+      f.className = 'globe-fallback';
+      host.appendChild(f);
+    }
+  };
+  art.src = 'icon.svg';
+
+  // ---- GSAP motion
+  if (!window.gsap || reduced) return;
+  gsap.registerPlugin(ScrollTrigger);
+
+  gsap.from('#headline .row', { yPercent: 105, duration: 1.1, ease: 'expo.out', stagger: 0.09, delay: 0.1 });
+  gsap.from('.hero .lede, .hero .cta, .hero .pill', { y: 24, opacity: 0, duration: 0.9, ease: 'power3.out', stagger: 0.08, delay: 0.45 });
+  gsap.from('#globe', { scale: 0.85, opacity: 0, duration: 1.4, ease: 'expo.out', delay: 0.2 });
+
+  const track = document.getElementById('marquee');
+  const loop = gsap.to(track, { xPercent: -50, duration: 28, ease: 'none', repeat: -1 });
+  ScrollTrigger.create({
+    onUpdate: self => gsap.to(loop, { timeScale: self.direction * Math.min(4, 1 + Math.abs(self.getVelocity()) / 600), duration: 0.3, overwrite: true,
+      onComplete: () => gsap.to(loop, { timeScale: self.direction, duration: 0.8 }) })
+  });
+
+  const mm = gsap.matchMedia();
+  mm.add('(min-width: 901px)', () => {
+    const rail = document.getElementById('rail');
+    const distance = () => rail.scrollWidth - innerWidth;
+    gsap.to(rail, {
+      x: () => -distance(), ease: 'none',
+      scrollTrigger: { trigger: '.steps .pin', pin: true, scrub: 0.6, end: () => '+=' + distance(), invalidateOnRefresh: true }
+    });
+    gsap.utils.toArray('.step').forEach((s, i) => gsap.from(s, { rotate: i % 2 ? 4 : -4, duration: 1, scrollTrigger: { trigger: '.steps .pin', start: 'top 80%', end: 'top 20%', scrub: true } }));
+  });
+
+  gsap.utils.toArray('.reveal').forEach(el => gsap.from(el, { y: 60, opacity: 0, duration: 1, ease: 'power3.out', scrollTrigger: { trigger: el, start: 'top 88%' } }));
+
+  gsap.utils.toArray('section h2').forEach(h => gsap.from(h, { y: 80, opacity: 0, duration: 1.1, ease: 'expo.out', scrollTrigger: { trigger: h, start: 'top 85%' } }));
+
+  gsap.utils.toArray('.count').forEach(el => {
+    const to = Number(el.dataset.to);
+    const obj = { v: 0 };
+    gsap.to(obj, { v: to, duration: 1.6, ease: 'power2.out', scrollTrigger: { trigger: el, start: 'top 85%' }, onUpdate: () => (el.textContent = Math.round(obj.v)) });
+  });
+
+  gsap.from('.numbers', { borderRadius: 160, scale: 0.94, scrollTrigger: { trigger: '.numbers', start: 'top bottom', end: 'top 30%', scrub: true } });
+})();
+</script>
+</body>
+</html>
