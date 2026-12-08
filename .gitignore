@@ -1,0 +1,11 @@
+# models and downloaded runtimes never go into the repo
+*.gguf
+*.zip
+*.tar.gz
+dist/
+build/
+target/
+node_modules/
+.env
+Thumbs.db
+.DS_Store

@@ -1,0 +1,48 @@
+/* Stowaway — shared light/dark theme. data-theme="light" | "dark" on <html>; no attribute = follow system. */
+:root {
+  color-scheme: light;
+  --teal: #0e7c66; --teal-hover: #0a5f4e; --on-teal: #ffffff;
+  --teal-dark: #0a5f4e; --teal-soft: #e3f3ee; --teal-ring: #b9e2d6;
+  --ink: #17191c; --ink-2: #4d5258; --ink-3: #80868d; --prose: #2c3035;
+  --line: #dfe2e5; --line-2: #c9cdd2;
+  --desk: #e9ebec; --surface: #ffffff; --chrome: #fbfbfb; --side: #f8f9f9;
+  --soft: #eef0f2; --soft-2: #f6f7f8; --track: #e7e9eb; --disabled: #d5d9dc;
+  --warn-bg: #fdf1dc; --warn-ink: #7a4b07; --warn-line: #e0a106; --warn-code: #ead3a8; --mod: #b26b00;
+  --danger: #b42318; --danger-ink: #a1261b;
+  --add: #e6f4ea; --add-ink: #1b6b34; --del: #fdecea; --del-ink: #a1261b;
+  --ok: #22a356; --busy: #e0a106;
+  --veil: rgba(255, 255, 255, 0.97); --scrim: rgba(20, 22, 25, 0.45);
+  --radius: 8px; --mono: "Cascadia Code", Consolas, ui-monospace, monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --teal: #14967b; --teal-hover: #18ad8e; --on-teal: #ffffff;
+  --teal-dark: #8fdcc6; --teal-soft: #143a32; --teal-ring: #1f6b5a;
+  --ink: #e8eaed; --ink-2: #b2b7bd; --ink-3: #868c93; --prose: #d3d6da;
+  --line: #2c3136; --line-2: #3b4147;
+  --desk: #0e1012; --surface: #1b1e21; --chrome: #16191b; --side: #202428;
+  --soft: #2a2f34; --soft-2: #24282c; --track: #30353a; --disabled: #3b4147;
+  --warn-bg: #3a2d12; --warn-ink: #f2c779; --warn-line: #b07d10; --warn-code: #5a4518; --mod: #f0a83a;
+  --danger: #d0453a; --danger-ink: #ff958c;
+  --add: #13301e; --add-ink: #86e0a5; --del: #3a1815; --del-ink: #ff9d94;
+  --ok: #34c06c; --busy: #e8ae1f;
+  --veil: rgba(27, 30, 33, 0.97); --scrim: rgba(0, 0, 0, 0.6);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --teal: #14967b; --teal-hover: #18ad8e; --on-teal: #ffffff;
+    --teal-dark: #8fdcc6; --teal-soft: #143a32; --teal-ring: #1f6b5a;
+    --ink: #e8eaed; --ink-2: #b2b7bd; --ink-3: #868c93; --prose: #d3d6da;
+    --line: #2c3136; --line-2: #3b4147;
+    --desk: #0e1012; --surface: #1b1e21; --chrome: #16191b; --side: #202428;
+    --soft: #2a2f34; --soft-2: #24282c; --track: #30353a; --disabled: #3b4147;
+    --warn-bg: #3a2d12; --warn-ink: #f2c779; --warn-line: #b07d10; --warn-code: #5a4518; --mod: #f0a83a;
+    --danger: #d0453a; --danger-ink: #ff958c;
+    --add: #13301e; --add-ink: #86e0a5; --del: #3a1815; --del-ink: #ff9d94;
+    --ok: #34c06c; --busy: #e8ae1f;
+    --veil: rgba(27, 30, 33, 0.97); --scrim: rgba(0, 0, 0, 0.6);
+  }
+}
+.theme-btn { border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 12px; height: 30px; padding: 0 10px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+.theme-btn:hover { background: var(--soft); }

@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stowaway Builder</title>
+<link rel="stylesheet" href="theme.css">
+<script>
+// Theme switcher: System -> Light -> Dark. Saved in localStorage (the real app saves it in its settings file).
+(function () {
+  const KEY = "stowaway-theme";
+  const ORDER = ["system", "light", "dark"];
+  const ICON = {
+    system: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+    light: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+    dark: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
+  };
+  const LABEL = { system: "System", light: "Light", dark: "Dark" };
+  const store = { get() { try { return localStorage.getItem(KEY); } catch (e) { return null; } },
+                  set(v) { try { localStorage.setItem(KEY, v); } catch (e) { /* storage unavailable: theme lasts for this session */ } } };
+  let mode = store.get() || "system";
+
+  function apply() {
+    if (mode === "system") document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", mode);
+    document.querySelectorAll(".theme-btn").forEach((b) => {
+      b.innerHTML = ICON[mode] + "<span>" + LABEL[mode] + "</span>";
+      b.title = "Theme: " + LABEL[mode];
+      b.setAttribute("aria-label", "Theme: " + LABEL[mode] + ". Click to change.");
+    });
+  }
+  apply();
+  document.addEventListener("DOMContentLoaded", () => {
+    apply();
+    document.querySelectorAll(".theme-btn").forEach((b) => b.addEventListener("click", () => {
+      mode = ORDER[(ORDER.indexOf(mode) + 1) % ORDER.length];
+      store.set(mode);
+      apply();
+    }));
+  });
+})();
+</script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--desk); font-family: "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif; color: var(--ink); font-size: 14px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 900px) {
+    .body { grid-template-columns: minmax(0, 1fr); }
+    .side { border-left: 0; border-top: 1px solid var(--line); }
+    .window { margin: 0; border-radius: 0; }
+    .hero { flex-wrap: wrap; gap: 10px; } .pill { margin-left: 0; }
+    .chips { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .modes, .grid2 { grid-template-columns: minmax(0,1fr); }
+    .card .top { flex-wrap: wrap; } .tag.first { margin-left: 0; }
+  }
+  .window { max-width: 1120px; margin: 24px auto; background: var(--surface); border: 1px solid var(--line-2); border-radius: 10px; overflow: hidden; }
+  .titlebar { display: flex; align-items: center; gap: 10px; height: 40px; padding-left: 16px; border-bottom: 1px solid var(--line); background: var(--chrome); user-select: none; }
+  .titlebar b { font-size: 15px; }
+  .titlebar .ver { color: var(--ink-3); font-size: 12px; }
+  .winbtns { margin-left: auto; display: flex; }
+  .winbtns span { width: 46px; height: 40px; display: grid; place-items: center; color: var(--ink-2); }
+  .hero { display: flex; align-items: center; padding: 22px 28px; border-bottom: 1px solid var(--line); }
+  .hero h1 { margin: 0; font-size: 34px; font-weight: 700; letter-spacing: -0.5px; }
+  .hero p { margin: 4px 0 0; color: var(--ink-2); font-size: 17px; }
+  .pill { margin-left: auto; display: flex; align-items: center; gap: 10px; background: var(--soft); color: var(--ink); padding: 8px 14px; border-radius: var(--radius); font-weight: 500; }
+  .body { display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
+  .main { padding: 4px 28px 16px; }
+  .side { background: var(--side); border-left: 1px solid var(--line); padding: 20px 24px; }
+  section { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  section:last-child { border-bottom: none; }
+  .step { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .step .num { background: var(--soft); border-radius: 6px; padding: 2px 8px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .step h2 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: 0.4px; }
+  label.f { display: block; font-weight: 600; font-size: 13px; margin: 0 0 5px; }
+  select, input[type=text] { width: 100%; height: 36px; border: 1px solid var(--line-2); border-radius: 6px; padding: 0 10px; font: inherit; color: var(--ink); background: var(--surface); }
+  select:focus, input:focus, button:focus-visible { outline: 2px solid var(--teal-ring); outline-offset: 1px; }
+  .drive { display: flex; align-items: center; gap: 16px; border: 1px solid var(--line-2); border-radius: var(--radius); padding: 9px 16px; position: relative; }
+  .drive .name { font-weight: 700; font-size: 16px; }
+  .drive .meta { color: var(--ink-2); font-size: 13px; }
+  .drive select { position: absolute; inset: 0; opacity: 0; height: 100%; cursor: pointer; }
+  .drive .chev { margin-left: auto; color: var(--ink-2); }
+  .cap { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+  .bar { flex: 1; height: 10px; background: var(--track); border-radius: 5px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--teal); border-radius: 5px; transition: width .25s; }
+  .bar.bad > div { background: var(--danger); }
+  .cap span { color: var(--ink-2); font-size: 13px; white-space: nowrap; }
+  .hint { color: var(--ink-2); font-size: 13px; margin-top: 6px; }
+  .hint.bad { color: var(--danger); }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .mode { display: flex; align-items: center; gap: 14px; text-align: left; border: 1px solid var(--line-2); background: var(--surface); border-radius: var(--radius); padding: 10px 16px; font: inherit; cursor: pointer; color: var(--ink); }
+  .mode.on { border: 1.5px solid var(--teal); background: var(--teal-soft); }
+  .radio { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--ink-2); display: grid; place-items: center; flex: none; }
+  .mode.on .radio { border: 6px solid var(--teal); }
+  .mode b { display: block; font-size: 16px; }
+  .mode small { color: var(--ink-2); font-size: 13px; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line-2); border-radius: var(--radius); overflow: hidden; margin-bottom: 10px; }
+  .seg button { border: 0; background: var(--soft-2); height: 34px; font: inherit; font-weight: 500; cursor: pointer; color: var(--ink); }
+  .seg button.on { background: var(--teal); color: var(--on-teal); font-weight: 600; }
+  .row { display: flex; gap: 8px; }
+  .row button, .btn { height: 36px; border: 1px solid var(--line-2); background: var(--surface); border-radius: 6px; padding: 0 14px; font: inherit; cursor: pointer; white-space: nowrap; color: var(--ink); }
+  .tip { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line-2); border-radius: 6px; padding: 7px 12px; margin-top: 8px; color: var(--ink-2); font-size: 13px; }
+  .card { border: 1px solid var(--line-2); border-radius: var(--radius); padding: 10px 16px; margin-top: 8px; }
+  .card .top { display: flex; align-items: center; gap: 10px; }
+  .card .mname { font-weight: 700; font-size: 16px; }
+  .card .msub { color: var(--ink-2); font-size: 13px; }
+  .tag { background: var(--teal-soft); color: var(--teal-dark); font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 5px; white-space: nowrap; }
+  .tag.first { margin-left: auto; }
+  .tag.no { background: var(--warn-bg); color: var(--warn-ink); }
+  .card select { width: 170px; }
+  .warn { display: inline-flex; align-items: center; gap: 8px; background: var(--warn-bg); color: var(--warn-ink); font-size: 13px; padding: 5px 10px; border-radius: 6px; margin-top: 8px; }
+  .grid2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px 20px; }
+  .chips { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
+  .chip { border: 1px solid var(--line-2); background: var(--surface); border-radius: 6px; height: 32px; font: inherit; font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--ink); }
+  .chip.on { border-color: var(--teal); background: var(--teal-soft); color: var(--teal-dark); font-weight: 600; }
+  .chip .ck { width: 14px; height: 14px; border-radius: 3px; border: 1.5px solid var(--line-2); display: grid; place-items: center; }
+  .chip.on .ck { background: var(--teal); border-color: var(--teal); }
+  .chip.on .ck::after { content: ""; width: 6px; height: 3px; border: 2px solid #fff; border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px,-1px); }
+  .fmt { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+  .fmt input { width: 18px; height: 18px; accent-color: var(--danger); }
+  .fmt span { color: var(--ink-2); font-size: 13px; }
+  .fmt label { white-space: nowrap; }
+  .fmt.danger span { color: var(--danger); font-weight: 500; }
+  .side h2 { margin: 0 0 14px; font-size: 16px; font-weight: 700; letter-spacing: 0.4px; }
+  .stick { display: flex; justify-content: center; margin-bottom: 12px; }
+  .files { list-style: none; margin: 0; padding: 0; }
+  .files li { display: flex; align-items: center; gap: 12px; padding: 5px 0; font-size: 14px; }
+  .files li svg { flex: none; color: var(--ink-2); }
+  .files li.muted { color: var(--ink-3); }
+  .sum { border-top: 1px solid var(--line-2); margin-top: 10px; padding-top: 8px; font-size: 13px; }
+  .sum div { display: flex; justify-content: space-between; padding: 2px 0; }
+  .sum .total { font-weight: 700; font-size: 14px; border-top: 1px solid var(--line-2); margin-top: 4px; padding-top: 6px !important; }
+  .sum .after { color: var(--ink-2); }
+  .sum #sRows { display: block; padding: 0; }
+  .warns { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .warns li { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.4; padding: 7px 10px; border-radius: 6px; }
+  .warns li::before { flex: none; font-weight: 700; width: 14px; text-align: center; }
+  .warns .err { background: var(--del); color: var(--del-ink); } .warns .err::before { content: "!"; }
+  .warns .warn { background: var(--warn-bg); color: var(--warn-ink); } .warns .warn::before { content: "\26A0"; }
+  .warns .info { background: var(--soft-2); color: var(--ink-2); } .warns .info::before { content: "i"; font-style: italic; font-family: Georgia, serif; }
+  .bd { width: 100%; border-collapse: collapse; font-size: 13px; margin: 4px 0 6px; }
+  .bd td { padding: 4px 0; border-bottom: 1px solid var(--line); } .bd td:last-child { text-align: right; }
+  .bd tr.t td { font-weight: 700; border-bottom: 0; }
+  .perm { border-top: 1px solid var(--line-2); margin-top: 14px; padding-top: 14px; }
+  .perm .line { display: grid; grid-template-columns: 1fr 160px; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .perm select { height: 32px; }
+  .info { display: flex; gap: 10px; background: var(--teal-soft); color: var(--teal-dark); border-radius: var(--radius); padding: 12px 14px; margin-top: 14px; }
+  .info b { display: block; font-size: 15px; }
+  .info small { font-size: 13px; }
+  .side .note { color: var(--ink-2); font-size: 13px; margin-top: 10px; }
+  footer { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); padding: 12px 16px 12px 28px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); }
+  .dot.bad { background: var(--danger); } .dot.busy { background: var(--busy); }
+  footer .btn { margin-left: auto; height: 40px; padding: 0 22px; }
+  .primary { height: 40px; border: 0; background: var(--teal); color: var(--on-teal); border-radius: 6px; padding: 0 22px; font: inherit; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+  .primary:hover:not(:disabled) { background: var(--teal-hover); }
+  .primary.danger { background: var(--danger); }
+  .primary:disabled { background: var(--disabled); color: var(--ink-3); cursor: not-allowed; }
+  .overlay { position: fixed; inset: 0; background: var(--scrim); display: none; align-items: center; justify-content: center; }
+  .overlay.show { display: flex; }
+  .dialog { background: var(--surface); border-radius: 10px; width: 440px; padding: 22px 24px; }
+  .dialog h3 { margin: 0 0 8px; font-size: 18px; }
+  .dialog p { margin: 0 0 14px; color: var(--ink-2); line-height: 1.5; }
+  .dialog .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .dialog.wide { width: 640px; max-height: 86vh; overflow: auto; }
+  .adv h4 { margin: 16px 0 8px; font-size: 12px; letter-spacing: .5px; color: var(--ink-3); }
+  .adv .grid2 { gap: 10px 16px; }
+  .adv small { display: block; color: var(--ink-3); font-size: 12px; margin-top: 3px; }
+  .adv .check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin-top: 8px; }
+  .adv .acts .reset { margin-right: auto; }
+</style>
+</head>
+<body>
+<div class="window">
+  <div class="titlebar">
+    <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512' width='512' height='512'%3E%3Crect width='512' height='512' rx='112' fill='%230e7c66'/%3E%3Crect x='24' y='24' width='464' height='464' rx='96' fill='none' stroke='%23ffffff' stroke-opacity='0.12' stroke-width='4'/%3E%3Cg transform='rotate%28-40 240 290%29'%3E%3Crect x='186' y='118' width='108' height='92' rx='12' fill='none' stroke='%23ffffff' stroke-width='22'/%3E%3Crect x='212' y='146' width='22' height='22' rx='3' fill='%23ffffff'/%3E%3Crect x='246' y='146' width='22' height='22' rx='3' fill='%23ffffff'/%3E%3Crect x='160' y='200' width='160' height='236' rx='40' fill='%23ffffff'/%3E%3Crect x='200' y='262' width='80' height='112' rx='18' fill='%230e7c66'/%3E%3Cpath d='M240 284 C244 307 249 312 272 318 C249 324 244 329 240 352 C236 329 231 324 208 318 C231 312 236 307 240 284 Z' fill='%23ffd166'/%3E%3C/g%3E%3Cpath d='M392 64 C401 112 408 119 456 128 C408 137 401 144 392 192 C383 144 376 137 328 128 C376 119 383 112 392 64 Z' fill='%23ffd166'/%3E%3Cpath d='M440 200 C444 219 447 222 466 226 C447 230 444 233 440 252 C436 233 433 230 414 226 C433 222 436 219 440 200 Z' fill='%23ffd166' fill-opacity='0.85'/%3E%3C/svg%3E" width="22" height="22" alt="" style="border-radius:5px">
+    <b>Stowaway Builder</b><span class="ver">v0.1</span>
+    <button class="theme-btn" style="margin-left:auto"></button>
+    <div class="winbtns" style="margin-left:0" aria-hidden="true"><span>&#x2014;</span><span>&#x2610;</span><span>&#x2715;</span></div>
+  </div>
+
+  <div class="hero">
+    <div>
+      <h1>Your AI, wherever you go.</h1>
+      <p>Carry your local model and agent on a USB.</p>
+    </div>
+    <div class="pill">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+      Runs locally
+    </div>
+  </div>
+
+  <div class="body">
+    <div class="main">
+      <section>
+        <div class="step"><span class="num">01</span><h2>TARGET DRIVE</h2></div>
+        <div class="drive">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 19.5l-5-5 9-9 5 5z"/><path d="M13.5 5.5l2.5-2.5 5 5-2.5 2.5"/><path d="M16.5 4.5l1 1M18.5 6.5l1 1"/></svg>
+          <div>
+            <div class="name" id="driveName">SanDisk Ultra USB 3.0</div>
+            <div class="meta" id="driveMeta">E: · 64 GB · 58.2 GB free</div>
+          </div>
+          <span class="chev">&#x2304;</span>
+          <select id="drive" aria-label="Target drive">
+            <option value="0">SanDisk Ultra USB 3.0 (E:)</option>
+            <option value="1">Kingston DataTraveler (F:)</option>
+          </select>
+        </div>
+        <div class="cap"><div class="bar" id="bar"><div id="barFill"></div></div><span id="capText"></span></div>
+        <div class="hint" id="capHint"></div>
+      </section>
+
+      <section>
+        <div class="step"><span class="num">02</span><h2>USAGE MODE</h2></div>
+        <div class="modes">
+          <button class="mode on" data-mode="agent"><span class="radio"></span><span><b>Agent mode</b><small>Review and edit files, carry out tasks</small></span></button>
+          <button class="mode" data-mode="chat"><span class="radio"></span><span><b>Chat mode</b><small>Talk with the model</small></span></button>
+        </div>
+        <div class="hint" id="modeHint">You pick the work folder when you start the USB.</div>
+      </section>
+
+      <section>
+        <div class="step"><span class="num">03</span><h2>MODEL</h2></div>
+        <div class="seg" role="tablist">
+          <button class="on" id="srcHf" role="tab">Hugging Face</button>
+          <button id="srcLocal" role="tab">From computer</button>
+        </div>
+        <div id="hfBox" class="row">
+          <input type="text" id="link" placeholder="Paste a GGUF model link or search" aria-label="Model link or search">
+          <button id="fetch">Find</button>
+        </div>
+        <div id="localBox" class="row" hidden>
+          <input type="text" id="localPath" placeholder="No file selected" readonly aria-label="GGUF file">
+          <button id="browse">Browse…</button>
+        </div>
+        <div class="tip" id="toolTip">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>
+          For agent mode, pick a model that follows instructions and supports tool use.
+        </div>
+        <div class="card" id="modelCard" hidden>
+          <div class="top">
+            <div>
+              <div class="mname" id="mName"></div>
+              <div class="msub" id="mSub"></div>
+            </div>
+            <span class="tag first">GGUF</span>
+            <span class="tag" id="mTools"></span>
+            <select id="quant" aria-label="Model file"></select>
+          </div>
+          <div class="warn" id="mWarn" hidden></div>
+        </div>
+      </section>
+
+      <section>
+        <div class="step"><span class="num">04</span><h2>PACKAGE SETTINGS</h2></div>
+        <div class="grid2">
+          <div><label class="f" for="target">Target system</label>
+            <select id="target">
+              <optgroup label="Windows"><option value="windows-x64" selected>Windows · x64</option><option value="windows-arm64">Windows · ARM64</option></optgroup>
+              <optgroup label="Linux"><option value="linux-x64">Linux · x64</option><option value="linux-arm64">Linux · ARM64</option></optgroup>
+              <optgroup label="macOS"><option value="macos-arm64">macOS · Apple Silicon</option><option value="macos-x64">macOS · Intel</option></optgroup>
+            </select></div>
+          <div><label class="f" for="screen">Start screen</label><select id="screen"></select></div>
+          <div><label class="f" for="accel">Acceleration</label>
+            <select id="accel"><option value="cpu">CPU · Widest compatibility</option><option value="auto">Auto · GPU if available (v0.2)</option></select></div>
+          <div><label class="f" for="fs">File system</label><select id="fs"><option>exFAT</option></select></div>
+          <div class="fmt" id="fmtRow" style="margin-top:22px">
+            <input type="checkbox" id="format"><label for="format"><b>Format USB</b></label>
+            <span id="fmtNote">Existing files are kept by default.</span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="side">
+      <h2 id="pkgTitle">AGENT PACKAGE</h2>
+      <div class="stick" aria-hidden="true">
+        <svg width="200" height="70" viewBox="0 0 200 70"><rect x="2" y="2" width="166" height="66" rx="12" style="fill:var(--surface);stroke:var(--ink)" stroke-width="3"/><rect x="168" y="17" width="28" height="36" rx="3" style="fill:var(--surface);stroke:var(--ink)" stroke-width="3"/><rect x="178" y="26" width="6" height="6" style="fill:var(--ink)"/><rect x="178" y="39" width="6" height="6" style="fill:var(--ink)"/><rect x="36" y="17" width="96" height="36" rx="8" fill="#0e7c66"/><text x="84" y="41" text-anchor="middle" font-size="17" font-weight="700" fill="#fff" font-family="Segoe UI, sans-serif">AI USB</text></svg>
+      </div>
+      <ul class="files" id="files"></ul>
+      <div class="sum" id="sum" hidden>
+        <div id="sRows"></div>
+        <div class="total"><span>Total to write</span><span id="sTotal"></span></div>
+        <div class="after"><span>Free on the USB afterwards</span><span id="sAfter"></span></div>
+      </div>
+      <ul class="warns" id="warns"></ul>
+
+      <div class="perm">
+        <h2 id="permTitle">AGENT PERMISSIONS</h2>
+        <div class="line" data-agent><span>File changes</span>
+          <select id="pEdit"><option value="ask">Ask first</option><option value="allow">Allow</option><option value="deny">Don't allow</option></select></div>
+        <div class="line" data-agent><span>Run commands</span>
+          <select id="pShell"><option value="ask">Ask first</option><option value="allow">Allow</option><option value="deny">Don't allow</option></select></div>
+        <div class="line" data-agent><span>Web access</span>
+          <select id="pWeb"><option value="ask">Ask first</option><option value="allow">Allow</option><option value="deny">Don't allow</option></select></div>
+        <div class="line"><span id="logLabel">Session logs</span>
+          <select id="hist"><option value="usb">Save on USB</option><option value="temp">Temporary session</option></select></div>
+      </div>
+
+      <div class="info">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex:none;margin-top:2px" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7.5v.5" stroke-linecap="round"/></svg>
+        <span><b id="infoTitle"></b><small id="infoText"></small></span>
+      </div>
+      <div class="note" id="sideNote"></div>
+    </aside>
+  </div>
+
+  <footer>
+    <span class="dot" id="dot"></span><span id="status"></span>
+    <button class="btn" id="advBtn">Advanced settings</button>
+    <button class="primary" id="go">Prepare USB <span aria-hidden="true">&#x2192;</span></button>
+  </footer>
+</div>
+
+<div class="overlay" id="adv">
+  <div class="dialog wide adv" role="dialog" aria-modal="true" aria-labelledby="advTitle">
+    <h3 id="advTitle">Advanced settings</h3>
+    <p>Defaults work for most people. These settings are saved with the USB package.</p>
+    <h4>MODEL</h4>
+    <div class="grid2">
+      <div><label class="f" for="aCtx">Context length</label>
+        <select id="aCtx"><option value="4096">4,096 tokens</option><option value="8192">8,192 tokens</option><option value="16384" selected>16,384 tokens (agent minimum)</option><option value="32768">32,768 tokens</option></select>
+        <small>Longer context uses more memory on the target computer.</small></div>
+      <div><label class="f" for="aNgl">GPU layers</label>
+        <select id="aNgl"><option>Auto</option><option>All</option><option>None (CPU only)</option></select>
+        <small>Used when a GPU backend is available.</small></div>
+    </div>
+    <h4>LOCAL SERVER</h4>
+    <div class="grid2">
+      <div><label class="f" for="aPort">Preferred port</label><input type="text" id="aPort" value="18080" inputmode="numeric">
+        <small>If it's busy, the next free port is used.</small></div>
+      <div><label class="f">Access</label>
+        <div class="check"><input type="checkbox" checked disabled id="aKey"><label for="aKey">Protect with a new key each session<small>Stops websites in the browser from using your model.</small></label></div></div>
+    </div>
+    <h4>DRIVE</h4>
+    <div class="grid2">
+      <div><label class="f" for="aLabel">Volume label</label><input type="text" id="aLabel" value="STOWAWAY" maxlength="11">
+        <small>Used when formatting. Up to 11 characters.</small></div>
+      <div><label class="f" for="aCluster">Cluster size</label>
+        <select id="aCluster"><option>Default</option><option selected>1 MB (large files)</option></select></div>
+    </div>
+    <h4>DOWNLOADS</h4>
+    <div class="grid2">
+      <div><label class="f" for="aToken">Hugging Face token</label><input type="text" id="aToken" placeholder="hf_…" autocomplete="off">
+        <small>Only for private or gated models. Saved in Windows Credential Manager, never on the USB.</small></div>
+      <div><label class="f" for="aBuild">llama.cpp build</label>
+        <select id="aBuild"><option>Latest tested (b13071)</option><option>Newest available</option></select>
+        <small>Downloaded files are kept in a local cache for the next USB.</small></div>
+    </div>
+    <h4>AGENT</h4>
+    <div class="check"><input type="checkbox" checked id="aOnly"><label for="aOnly">Use only the model on this USB<small>Hides online models and models installed on the target computer (for example Ollama).</small></label></div>
+    <div class="check"><input type="checkbox" id="aCopy"><label for="aCopy">Copy the model to the computer for a faster start<small>Uses space on the target computer; removed when you stop.</small></label></div>
+    <div class="acts">
+      <button class="btn reset" id="aReset">Reset to defaults</button>
+      <button class="btn" id="aCancel">Cancel</button>
+      <button class="primary" id="aSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="summary">
+  <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="sumTitle">
+    <h3 id="sumTitle">Ready to write</h3>
+    <p id="sumText"></p>
+    <table class="bd" id="sumTable"></table>
+    <ul class="warns" id="sumWarns"></ul>
+    <div class="acts"><button class="btn" id="sumCancel">Back</button><button class="primary" id="sumOk">Write to USB</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="confirm">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="cTitle">
+    <h3 id="cTitle">Erase this drive?</h3>
+    <p id="cText"></p>
+    <label class="f" for="cInput">Type the drive letter to confirm</label>
+    <input type="text" id="cInput" placeholder="E">
+    <div class="acts"><button class="btn" id="cCancel">Cancel</button><button class="primary danger" id="cOk">Erase and prepare</button></div>
+  </div>
+</div>
+
+<script>
+const DRIVES = [
+  { name: "SanDisk Ultra USB 3.0", letter: "E", size: 64, free: 58.2, fs: "exFAT" },
+  { name: "Kingston DataTraveler", letter: "F", size: 16, free: 11.4, fs: "FAT32" },
+];
+const MODELS = {
+  qwen: { name: "Qwen3 8B", sub: "Qwen · Instruct model with tool use", tools: true, base: false,
+          files: [["Q4_K_M", 5.0], ["Q5_K_M", 5.9], ["Q8_0", 8.7]] },
+  prelude: { name: "Prelude 9B", sub: "OpenEuroLLM · Text completion model", tools: false, base: true,
+          files: [["Q4_K_M", 5.8], ["Q5_K_M", 6.6], ["Q8_0", 9.6]] },
+};
+const GB = { llama: 0.05, agent: 0.15, launcher: 0.02, gpu: { "windows-x64": 0.55, "linux-x64": 0.06 } };
+const SCRIPT = { windows: "start-windows.bat", linux: "start-linux.sh", macos: "start-macos.command" };
+const $ = (id) => document.getElementById(id);
+const gb = (n) => (n < 0.95 ? Math.max(1, Math.round(n * 1024)) + " MB" : n.toFixed(1) + " GB");
+const icon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg>';
+
+let mode = "agent";
+let model = null;
+let lastCalc = null;
+
+function setModel(key) {
+  model = key ? MODELS[key] : null;
+  $("modelCard").hidden = !model;
+  if (model) {
+    $("mName").textContent = model.name;
+    $("mSub").textContent = model.sub;
+    $("quant").innerHTML = model.files.map(([q, s], i) => `<option value="${s}" ${i === 0 ? "selected" : ""}>${q} · ${s.toFixed(1)} GB</option>`).join("");
+  }
+  render();
+}
+
+function render() {
+  const d = DRIVES[+$("drive").value];
+  const sel = $("target").selectedOptions[0];
+  const targets = [{ id: sel.value, label: sel.text.replace(" · ", " ") }];
+  const agent = mode === "agent";
+  const formatting = $("format").checked;
+
+  document.querySelectorAll(".mode").forEach((m) => m.classList.toggle("on", m.dataset.mode === mode));
+  $("modeHint").textContent = agent ? "You pick the work folder when you start the USB." : "The chat opens in your browser when you start the USB.";
+  $("toolTip").hidden = !agent;
+
+  const screenOpts = agent ? ["Stowaway app · Agent", "Terminal · Agent"] : ["Stowaway app · Chat", "Web browser · Chat"];
+  if ($("screen").dataset.mode !== mode) { $("screen").innerHTML = screenOpts.map((o) => `<option>${o}</option>`).join(""); $("screen").dataset.mode = mode; }
+
+  if (model) {
+    $("mTools").textContent = model.tools ? "Tool use" : "No tool use";
+    $("mTools").classList.toggle("no", !model.tools);
+    let warn = "";
+    if (model.base && agent) warn = "Base model: no tool use, so it can't work in agent mode. Pick an instruct model or switch to chat mode.";
+    else if (model.base) warn = "Base model: continues your text instead of chatting.";
+    $("mWarn").hidden = !warn; $("mWarn").textContent = warn ? "\u26A0 " + warn : "";
+  }
+
+  const tid = targets[0].id;
+  const parts = [];
+  if (model) parts.push([`Model · ${model.name} ${$("quant").selectedOptions[0].text.split(" ·")[0]}`, parseFloat($("quant").value)]);
+  parts.push(["Stowaway app", GB.launcher]);
+  if (agent) parts.push(["Agent", GB.agent]);
+  parts.push([`llama.cpp · ${targets[0].label}`, GB.llama + ($("accel").value === "auto" ? (GB.gpu[tid] || 0) : 0)]);
+  parts.push(["Settings, launchers, licenses", 0.01]);
+  const msize = model ? parseFloat($("quant").value) : 0;
+  const total = parts.reduce((a, [, v]) => a + v, 0);
+  const avail = formatting ? d.size * 0.98 : d.free;
+  const fits = total <= avail;
+  const after = avail - total;
+  const fat32Block = !!model && !formatting && d.fs === "FAT32" && msize > 4;
+  const ctxK = Number(advSaved.aCtx) / 1024;
+  const ramNeed = msize + msize * 0.03 * ctxK + 0.5;
+  const writeMin = Math.max(1, Math.round((total * 1024) / 25 / 60));
+  const warns = [];
+  if (model) {
+    if (!fits) warns.push(["err", `Not enough space: the package needs ${gb(total)}, but only ${gb(avail)} is free on ${d.letter}:.` + (formatting ? "" : " Free up space or turn on Format USB.")]);
+    if (fat32Block) warns.push(["err", `${d.letter}: uses FAT32, which can't store files larger than 4 GB. The model is ${gb(msize)}. Turn on Format USB to switch to exFAT.`]);
+    else if (!formatting && d.fs === "FAT32") warns.push(["warn", `${d.letter}: uses FAT32. This model fits, but larger models won't. exFAT is recommended.`]);
+    if (fits && after < Math.max(1, d.size * 0.05)) warns.push(["warn", `Only ${gb(after)} will be left on the USB. Chats, logs and updates need some room.`]);
+    warns.push(["info", `The computer you plug into needs about ${gb(ramNeed)} of free memory for this model (${Math.round(ctxK)}K context).`]);
+    warns.push(["info", `Writing takes about ${writeMin} min on a typical USB stick (25 MB/s). Faster sticks take less.`]);
+  }
+
+  $("driveName").textContent = d.name;
+  $("driveMeta").textContent = `${d.letter}: · ${d.size} GB · ${d.free} GB free`;
+  $("barFill").style.width = Math.max(2, Math.min(100, (total / d.size) * 100)) + "%";
+  $("bar").classList.toggle("bad", !fits);
+  $("capText").textContent = `${gb(total)} / ${d.size} GB`;
+  $("capHint").classList.toggle("bad", !fits);
+  $("capHint").textContent = !model ? "Space needed is calculated once you pick a model."
+    : fits ? `This package needs about ${gb(total)}.` : `Not enough space: needs ${gb(total)}, ${gb(avail)} available.`;
+
+  $("pkgTitle").textContent = agent ? "AGENT PACKAGE" : "CHAT PACKAGE";
+  const items = [];
+  items.push(["Stowaway app", ""]);
+  if (agent) items.push(["Agent", ""]);
+  items.push(["llama.cpp", ""]);
+  for (const f of new Set(targets.map((t) => t.id.split("-")[0]))) items.push([SCRIPT[f], ""]);
+  items.push(model ? [`${model.name} · ${$("quant").selectedOptions[0].text.split(" ·")[0]}`, ""] : ["No model selected", "muted"]);
+  $("files").innerHTML = items.map(([t, c]) => `<li class="${c}">${icon}<span>${t}</span></li>`).join("");
+  $("sum").hidden = !model;
+  if (model) {
+    $("sRows").innerHTML = parts.map(([n, v]) => `<div><span>${n}</span><span>${gb(v)}</span></div>`).join("");
+    $("sTotal").textContent = gb(total);
+    $("sAfter").textContent = fits ? gb(after) : "—";
+  }
+  const warnHtml = warns.map(([c, t]) => `<li class="${c}"><span>${t}</span></li>`).join("");
+  $("warns").innerHTML = warnHtml;
+  lastCalc = { d, parts, total, after, fits, warnHtml, formatting };
+
+  $("permTitle").textContent = agent ? "AGENT PERMISSIONS" : "CHAT SETTINGS";
+  document.querySelectorAll("[data-agent]").forEach((el) => el.hidden = !agent);
+  $("logLabel").textContent = agent ? "Session logs" : "Chat history";
+  $("infoTitle").textContent = agent ? "Plug in. Pick a folder. Give it a task." : "Prepare once. Use offline.";
+  $("infoText").textContent = agent ? "The Stowaway app starts the model and the agent, with a built-in web browser." : "The Stowaway app starts the model and opens the chat.";
+  $("sideNote").textContent = agent ? "Required developer tools are checked on the target computer." : "The model runs on the hardware of the computer it's plugged into.";
+
+  $("fmtRow").classList.toggle("danger", formatting);
+  $("fmtNote").textContent = formatting ? `All data on ${d.letter}: will be erased.` : "Existing files are kept by default.";
+  $("go").classList.toggle("danger", formatting);
+
+  let status = "Ready to prepare", dot = "", ok = true;
+  if (!targets.length) { status = "Pick at least one target system"; dot = "busy"; ok = false; }
+  else if (!model) { status = "Pick a model to continue"; dot = "busy"; ok = false; }
+  else if (agent && !model.tools) { status = "This model can't run in agent mode"; dot = "bad"; ok = false; }
+  else if (!fits) { status = "Not enough space on the drive"; dot = "bad"; ok = false; }
+  else if (fat32Block) { status = "The model is too large for FAT32"; dot = "bad"; ok = false; }
+  else if (warns.some(([c]) => c === "warn")) { status = "Ready to prepare · check the warnings"; dot = "busy"; }
+  $("status").textContent = status;
+  $("dot").className = "dot " + dot;
+  $("go").disabled = !ok;
+}
+
+document.querySelectorAll(".mode").forEach((m) => m.addEventListener("click", () => { mode = m.dataset.mode; render(); }));
+["drive", "target", "quant", "accel", "format"].forEach((id) => $(id).addEventListener("change", render));
+$("srcHf").onclick = () => { $("srcHf").classList.add("on"); $("srcLocal").classList.remove("on"); $("hfBox").hidden = false; $("localBox").hidden = true; };
+$("srcLocal").onclick = () => { $("srcLocal").classList.add("on"); $("srcHf").classList.remove("on"); $("hfBox").hidden = true; $("localBox").hidden = false; };
+const find = () => { const q = $("link").value.trim().toLowerCase(); if (q) setModel(q.includes("prelude") ? "prelude" : "qwen"); };
+$("fetch").onclick = find;
+$("link").addEventListener("keydown", (e) => { if (e.key === "Enter") find(); });
+$("browse").onclick = () => { $("localPath").value = "C:\\Users\\me\\Models\\Qwen3-8B-Q4_K_M.gguf"; setModel("qwen"); };
+
+const STEPS = ["Checking drive", "Downloading llama.cpp", "Downloading agent", "Downloading model", "Verifying files", "Writing launchers", "Checking package"];
+function prepare() {
+  const btn = $("go"); btn.disabled = true;
+  const steps = mode === "agent" ? STEPS : STEPS.filter((s) => s !== "Downloading agent");
+  let i = 0;
+  const tick = () => {
+    if (i < steps.length) { $("dot").className = "dot busy"; $("status").textContent = `${steps[i]}… (${i + 1}/${steps.length})`; i++; setTimeout(tick, 600); }
+    else { $("dot").className = "dot"; $("status").textContent = "USB is ready. Files verified for every target."; btn.disabled = false; }
+  };
+  tick();
+}
+function showSummary() {
+  const c = lastCalc;
+  $("sumTitle").textContent = `Write ${gb(c.total)} to ${c.d.letter}:?`;
+  $("sumText").textContent = c.formatting
+    ? `${c.d.name} will be erased and formatted as exFAT, then these files are written:`
+    : `These files are added to ${c.d.name} in a Stowaway folder. Your existing files are kept.`;
+  $("sumTable").innerHTML = c.parts.map(([n, v]) => `<tr><td>${n}</td><td>${gb(v)}</td></tr>`).join("")
+    + `<tr class="t"><td>Total to write</td><td>${gb(c.total)}</td></tr>`
+    + `<tr><td>Free on the USB afterwards</td><td>${gb(c.after)}</td></tr>`;
+  $("sumWarns").innerHTML = c.warnHtml;
+  $("sumOk").textContent = c.formatting ? "Continue" : `Write ${gb(c.total)}`;
+  $("summary").classList.add("show");
+}
+$("sumCancel").onclick = () => $("summary").classList.remove("show");
+$("go").onclick = showSummary;
+$("sumOk").onclick = () => {
+  $("summary").classList.remove("show");
+  if ($("format").checked) {
+    const d = DRIVES[+$("drive").value];
+    $("cText").textContent = `Everything on ${d.name} (${d.letter}:, ${d.size} GB) will be erased and the drive formatted as exFAT. This can't be undone.`;
+    $("cInput").value = ""; $("cInput").style.borderColor = ""; $("confirm").classList.add("show"); $("cInput").focus();
+  } else prepare();
+};
+$("cCancel").onclick = () => $("confirm").classList.remove("show");
+const ADV_DEFAULTS = { aCtx: "16384", aNgl: "Auto", aPort: "18080", aLabel: "STOWAWAY", aCluster: "1 MB (large files)", aToken: "", aBuild: "Latest tested (b13071)", aOnly: true, aCopy: false };
+let advSaved = { ...ADV_DEFAULTS };
+const advFields = Object.keys(ADV_DEFAULTS);
+const advLoad = (v) => advFields.forEach((k) => { const el = $(k); if (el.type === "checkbox") el.checked = v[k]; else el.value = v[k]; });
+$("advBtn").onclick = () => { advLoad(advSaved); $("adv").classList.add("show"); };
+$("aCancel").onclick = () => $("adv").classList.remove("show");
+$("aReset").onclick = () => advLoad(ADV_DEFAULTS);
+$("aSave").onclick = () => {
+  const port = Number($("aPort").value);
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) { $("aPort").style.borderColor = "var(--danger)"; $("aPort").focus(); return; }
+  $("aPort").style.borderColor = "";
+  advFields.forEach((k) => { const el = $(k); advSaved[k] = el.type === "checkbox" ? el.checked : el.value; });
+  $("adv").classList.remove("show");
+  render();
+};
+$("cOk").onclick = () => {
+  const d = DRIVES[+$("drive").value];
+  if ($("cInput").value.trim().toUpperCase().replace(":", "") !== d.letter) { $("cInput").style.borderColor = "var(--danger)"; return; }
+  $("confirm").classList.remove("show"); prepare();
+};
+render();
+</script>
+</body>
+</html>
