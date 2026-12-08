@@ -117,7 +117,7 @@ run its own server, because the shared one clashed with OpenCode Desktop on the 
 computer's own Ollama models unless told not to; on CPU the first agent answer takes minutes, so GPU support
 moves up the roadmap.
 
-Full details: [DESIGN.md §12](DESIGN.md) (the design document is in Turkish).
+Full details: [DESIGN.md §12](DESIGN.md).
 
 ## Roadmap
 
