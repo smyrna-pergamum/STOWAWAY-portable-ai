@@ -82,13 +82,17 @@
   .globe-hint { text-align: center; color: var(--muted); margin-top: -10px; }
   .globe-fallback { position: absolute; inset: 12%; border-radius: 50%; background: url(icon.svg) center/70% no-repeat, radial-gradient(circle at 40% 30%, #1f3b55, #070d16); }
 
-  /* marquee */
-  .marquee { border-block: 1px solid var(--ink-3); overflow: hidden; padding: 22px 0; }
-  .marquee .track { display: flex; gap: 48px; width: max-content; font-size: clamp(28px, 4vw, 54px); font-weight: 800; letter-spacing: -.03em; }
-  .marquee .track span { display: inline-flex; align-items: center; gap: 48px; }
-  .marquee .track i { width: 22px; height: 22px; border-radius: 50%; display: inline-block; background: var(--green); }
-  .marquee .track span:nth-child(3n+2) i { background: var(--lilac); }
-  .marquee .track span:nth-child(3n) i { background: var(--orange); }
+  /* hashtags */
+  .tags { border-block: 1px solid var(--ink-3); padding: 44px 0; }
+  .tags ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 14px; }
+  .tags li { padding: .2em .62em .26em; border-radius: 99px; font-size: clamp(22px, 3.1vw, 44px); font-weight: 800; letter-spacing: -.03em;
+    line-height: 1.1; color: var(--ink); transition: transform .25s cubic-bezier(.3, 1.6, .5, 1); }
+  .tags li:nth-child(odd) { transform: rotate(-2deg); }
+  .tags li:nth-child(3n) { transform: rotate(2.5deg); }
+  .tags li:hover { transform: rotate(0) scale(1.08); }
+  .t-green { background: var(--green); } .t-lilac { background: var(--lilac); } .t-orange { background: var(--orange); }
+  .t-pink { background: var(--pink); } .t-sky { background: var(--sky); } .t-lime { background: var(--lime); }
+  .tags li.t-outline { color: var(--paper); box-shadow: inset 0 0 0 2px rgba(255,252,225,.45); }
 
   section { padding: 130px 0; }
   .eyebrow { color: var(--muted); margin-bottom: 18px; display: block; }
@@ -150,12 +154,25 @@
   .dl a span { color: var(--muted); font-size: 15px; }
   .note { color: var(--muted); font-size: 15px; max-width: 46em; margin: 0 auto; }
 
-  /* roadmap */
-  .road { list-style: none; padding: 0; margin: 56px 0 0; border-top: 1px solid var(--ink-3); }
-  .road li { display: grid; grid-template-columns: 140px 1fr; gap: 24px; padding: 26px 0; border-bottom: 1px solid var(--ink-3); align-items: baseline; }
-  .road li b { font-size: 34px; letter-spacing: -.03em; }
-  .road li.now b { color: var(--green); }
-  .road li p { margin: 0; font-size: 19px; color: #e9e6cc; }
+  .dl-title { font-size: clamp(24px, 2.6vw, 34px); letter-spacing: -.02em; margin: 52px 0 0; }
+  .dl-title span { color: var(--muted); font-weight: 400; }
+  .dl.two { grid-template-columns: repeat(2, minmax(0, 360px)); }
+  .dl a.os i { display: block; color: var(--muted); font-style: normal; margin-bottom: 6px; }
+  .dl.platforms { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 1100px; margin-top: 24px; }
+  .plat { background: var(--ink-2); border: 1px solid var(--ink-3); border-radius: var(--radius); padding: 22px; text-align: left; display: grid; gap: 10px; align-content: start; }
+  .plat h4 { margin: 0 0 4px; }
+  .plat a { padding: 16px 18px; background: var(--ink); }
+  .plat a b { font-size: 22px; }
+  .plat p { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
+  .plat p a { padding: 0; background: none; border: 0; display: inline; color: var(--paper); }
+
+  /* github */
+  .gh { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 56px; }
+  .gh a { text-decoration: none; background: var(--ink-2); border: 1px solid var(--ink-3); border-radius: var(--radius); padding: 28px; display: flex; flex-direction: column; gap: 10px; transition: border-color .2s, transform .2s; }
+  .gh a:hover { border-color: var(--paper); transform: translateY(-3px); }
+  .gh a .pill { align-self: flex-start; }
+  .gh a b { font-size: 30px; letter-spacing: -.02em; margin-top: 18px; }
+  .gh a > span:last-child { color: var(--muted); font-size: 16px; }
 
   footer { border-top: 1px solid var(--ink-3); padding: 60px 0 80px; color: var(--muted); font-size: 15px; }
   footer .cols { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; }
@@ -171,10 +188,10 @@
     .stat { border-right: 0; border-bottom: 2px solid var(--ink); padding-left: 0 !important; }
     .shots { grid-template-columns: 1fr; }
     .dl { grid-template-columns: 1fr; }
-    .road li { grid-template-columns: 1fr; gap: 6px; }
+    .dl.two, .dl.platforms, .gh { grid-template-columns: 1fr; }
     footer .cols { grid-template-columns: 1fr; }
     .nav .links { display: none; }
-    .nav .bar .pill { margin-left: auto; }
+    .nav .bar #sound { margin-left: auto; }
     .nav .bar { gap: 8px; }
     section { padding: 90px 0; }
     .steps .pin { height: auto; padding: 90px 0; }
@@ -182,9 +199,6 @@
     .step { width: 100%; min-height: 0; }
     .step h3 { margin-top: 28px; }
     .step .num { font-size: 80px; }
-  }
-  @media (max-width: 440px) {
-    .nav .brand .name { display: none; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
@@ -197,7 +211,6 @@
 <header class="nav">
   <div class="wrap bar">
     <a class="brand" href="#top" aria-label="STOWAWAY home"><img src="icon.svg" alt=""><span class="name">STOWAWAY</span></a>
-    <span class="pill" title="This site and STOWAWAY v0.1 are experimental"><span class="dot"></span>Experimental</span>
     <nav class="links" aria-label="Sections">
       <a href="#how">How</a>
       <a href="#features">Features</a>
@@ -232,13 +245,15 @@
     </div>
   </div>
 
-  <div class="marquee" aria-hidden="true">
-    <div class="track" id="marquee">
-      <span>Works offline<i></i></span><span>No install<i></i></span><span>No account<i></i></span>
-      <span>Windows · macOS · Linux<i></i></span><span>x64 &amp; ARM64<i></i></span><span>Asks before it acts<i></i></span>
-      <span>Works offline<i></i></span><span>No install<i></i></span><span>No account<i></i></span>
-      <span>Windows · macOS · Linux<i></i></span><span>x64 &amp; ARM64<i></i></span><span>Asks before it acts<i></i></span>
-    </div>
+  <div class="wrap tags" id="tags">
+    <ul aria-label="In short">
+      <li class="t-green">#offline</li><li class="t-lilac">#no-install</li><li class="t-orange">#no-account</li>
+      <li class="t-pink">#windows</li><li class="t-sky">#macos</li><li class="t-lime">#linux</li>
+      <li class="t-outline">#x64</li><li class="t-outline">#arm64</li><li class="t-lilac">#llama.cpp</li>
+      <li class="t-green">#gguf</li><li class="t-orange">#coding-agent</li><li class="t-sky">#asks-first</li>
+      <li class="t-pink">#pdf</li><li class="t-lime">#docx</li><li class="t-outline">#html</li>
+      <li class="t-lilac">#exfat</li><li class="t-green">#open-source</li>
+    </ul>
   </div>
 
   <section class="steps" id="how" aria-labelledby="how-title">
@@ -306,7 +321,7 @@
   <section class="numbers" id="numbers" aria-labelledby="numbers-title">
     <div class="wrap">
       <span class="eyebrow mono" style="color:#5d5b4c">Tested on a real stick · 8 Dec 2026</span>
-      <h2 id="numbers-title">Slow USB. <span class="hl">Real results.</span></h2>
+      <h2 id="numbers-title">Test <span class="hl">results.</span></h2>
       <div class="stats">
         <div class="stat"><b><span class="count" data-to="115">115</span><small>s</small></b><span>until Qwen3.5 4B was ready, started from a 22 MB/s stick on a laptop CPU</span></div>
         <div class="stat"><b><span class="count" data-to="1">1</span><small>s</small></b><span>to start the agent from the USB, with the internet blocked</span></div>
@@ -335,25 +350,50 @@
     <div class="wrap">
       <span class="eyebrow mono">Release v0.1.0</span>
       <h2 id="download-title">Pack it.</h2>
-      <div class="dl">
-        <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/download/v0.1.0/Stowaway-Builder-windows-x64-setup.exe"><b>Windows x64</b><span>Stowaway Builder · installer</span></a>
-        <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/download/v0.1.0/Stowaway-Builder-windows-arm64-setup.exe"><b>Windows ARM64</b><span>Stowaway Builder · installer</span></a>
+
+      <h3 class="dl-title">Stowaway Builder <span>— prepares the stick</span></h3>
+      <div class="dl two">
+        <a class="os win" href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/download/v0.1.0/Stowaway-Builder-windows-x64-setup.exe"><i class="mono">Windows</i><b>x64</b><span>Installer · .exe</span></a>
+        <a class="os win" href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/download/v0.1.0/Stowaway-Builder-windows-arm64-setup.exe"><i class="mono">Windows</i><b>ARM64</b><span>Installer · .exe</span></a>
       </div>
-      <p class="note">The builder runs on Windows; the stick it makes runs on Windows, macOS and Linux (x64 and ARM64). Builds are not signed yet, so Windows may show a SmartScreen warning. This is an experimental release — keep a copy of anything important. <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/tag/v0.1.0">All files and release notes</a>.</p>
+
+      <h3 class="dl-title">Stowaway <span>— the program on the stick, for every system</span></h3>
+      <div class="dl platforms">
+        <div class="plat">
+          <h4><span class="pill pink">Windows</span></h4>
+          <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/download/v0.1.0/stowaway-app-windows-x64.exe"><b>x64</b><span>App · .exe</span></a>
+          <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/download/v0.1.0/stowaway-app-windows-arm64.exe"><b>ARM64</b><span>App · .exe</span></a>
+          <p>Agent: <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/download/v0.1.0/stowaway-agent-windows-x64.zip">x64</a> · <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/download/v0.1.0/stowaway-agent-windows-arm64.zip">ARM64</a></p>
+        </div>
+        <div class="plat">
+          <h4><span class="pill sky">macOS</span></h4>
+          <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/download/v0.1.0/stowaway-app-macos-arm64.tar.gz"><b>Apple silicon</b><span>App · .tar.gz</span></a>
+          <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/download/v0.1.0/stowaway-app-macos-x64.tar.gz"><b>Intel</b><span>App · .tar.gz</span></a>
+          <p>Agent: <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/download/v0.1.0/stowaway-agent-macos-arm64.tar.gz">Apple silicon</a> · <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/download/v0.1.0/stowaway-agent-macos-x64.tar.gz">Intel</a></p>
+        </div>
+        <div class="plat">
+          <h4><span class="pill lime">Linux</span></h4>
+          <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/download/v0.1.0/stowaway-app-linux-x64.AppImage"><b>x64</b><span>App · .AppImage</span></a>
+          <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/download/v0.1.0/stowaway-app-linux-arm64.AppImage"><b>ARM64</b><span>App · .AppImage</span></a>
+          <p>Agent: <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/download/v0.1.0/stowaway-agent-linux-x64.tar.gz">x64</a> · <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/download/v0.1.0/stowaway-agent-linux-arm64.tar.gz">ARM64</a></p>
+        </div>
+      </div>
+      <p class="note">The builder downloads the right program, agent and llama.cpp for the stick by itself — the files above are for updating or preparing a stick by hand. Builds are not signed yet, so Windows and macOS may warn before opening them. <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/tag/v0.1.0">All files and release notes</a>.</p>
     </div>
   </section>
 
-  <section id="roadmap" aria-labelledby="roadmap-title">
+  <section id="github" aria-labelledby="github-title">
     <div class="wrap">
-      <span class="eyebrow mono">Roadmap</span>
-      <h2 id="roadmap-title">Where it <span class="hl">sails next.</span></h2>
-      <ol class="road">
-        <li class="now reveal"><b>v0.1</b><p>Builder for Windows x64 and ARM64, targets for every desktop system, agent and chat, files in and documents out, offline, repair and update.</p></li>
-        <li class="reveal"><b>v0.2</b><p>Vulkan, CUDA and Metal acceleration.</p></li>
-        <li class="reveal"><b>v0.3</b><p>Linux and macOS packages tested on real hardware.</p></li>
-        <li class="reveal"><b>v0.4</b><p>Several models on one stick.</p></li>
-        <li class="reveal"><b>v1.0</b><p>Signed builds.</p></li>
-      </ol>
+      <span class="eyebrow mono">Open source · MIT</span>
+      <h2 id="github-title">On <span class="hl">GitHub.</span></h2>
+      <div class="gh">
+        <a class="reveal" href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai"><span class="pill green">Code</span><b>Source code</b><span>Builder, app and agent — Tauri 2 + Rust</span></a>
+        <a class="reveal" href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases"><span class="pill lilac">Releases</span><b>All releases</b><span>Installers and files for every system</span></a>
+        <a class="reveal" href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/issues"><span class="pill orange">Issues</span><b>Report a problem</b><span>Bugs, ideas and questions</span></a>
+        <a class="reveal" href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/blob/main/DESIGN.md"><span class="pill pink">Design</span><b>Design document</b><span>How it works, USB layout, security, test results</span></a>
+        <a class="reveal" href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/actions"><span class="pill sky">Builds</span><b>GitHub Actions</b><span>Every file is built in the open</span></a>
+        <a class="reveal" href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/blob/main/LICENSE"><span class="pill lime">License</span><b>MIT</b><span>Use it, change it, share it</span></a>
+      </div>
     </div>
   </section>
 </main>
@@ -457,12 +497,8 @@
   gsap.from('.hero .lede, .hero .cta, .hero .pill', { y: 24, opacity: 0, duration: 0.9, ease: 'power3.out', stagger: 0.08, delay: 0.45 });
   gsap.from('#globe', { scale: 0.85, opacity: 0, duration: 1.4, ease: 'expo.out', delay: 0.2 });
 
-  const track = document.getElementById('marquee');
-  const loop = gsap.to(track, { xPercent: -50, duration: 28, ease: 'none', repeat: -1 });
-  ScrollTrigger.create({
-    onUpdate: self => gsap.to(loop, { timeScale: self.direction * Math.min(4, 1 + Math.abs(self.getVelocity()) / 600), duration: 0.3, overwrite: true,
-      onComplete: () => gsap.to(loop, { timeScale: self.direction, duration: 0.8 }) })
-  });
+  gsap.from('#tags li', { y: 40, scale: 0.6, opacity: 0, duration: 0.7, ease: 'back.out(2.2)', stagger: { each: 0.045, from: 'random' }, clearProps: 'transform,opacity',
+    scrollTrigger: { trigger: '#tags', start: 'top 90%' } });
 
   const mm = gsap.matchMedia();
   mm.add('(min-width: 901px)', () => {
