@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stowaway</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--surface); font-family: "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif; color: var(--ink); font-size: 14px; }
+  .window { height: 100vh; display: flex; flex-direction: column; position: relative; }
+  .titlebar { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--line); background: var(--chrome); flex: none; }
+  .titlebar b { font-size: 14px; }
+  .tabs { display: flex; gap: 4px; margin-left: 18px; }
+  .tab { border: 0; background: none; font: inherit; padding: 7px 14px; border-radius: 6px; cursor: pointer; color: var(--ink-2); }
+  .tab:hover { background: var(--soft); }
+  .tab.on { background: var(--teal-soft); color: var(--teal-dark); font-weight: 600; }
+  .main { flex: 1; display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 0; }
+  .main.nosidebar { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { background: var(--side); border-right: 1px solid var(--line); padding: 14px; overflow: auto; }
+  .sidebar h3 { margin: 16px 0 6px; font-size: 12px; letter-spacing: .5px; color: var(--ink-3); font-weight: 600; }
+  .folder { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--radius); padding: 8px 10px; cursor: pointer; }
+  .folder div { min-width: 0; }
+  .folder b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .folder small { display: block; color: var(--ink-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .list { list-style: none; margin: 0; padding: 0; }
+  .list li { padding: 5px 8px; border-radius: 6px; font-size: 13px; color: var(--ink-2); display: flex; gap: 6px; align-items: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .list li.click { cursor: pointer; }
+  .list li.click:hover { background: var(--soft-2); }
+  .list li.on { background: var(--soft); color: var(--ink); font-weight: 600; }
+  .list .mod { margin-left: auto; font-size: 11px; color: var(--mod); font-weight: 700; }
+  .list .muted { color: var(--ink-3); }
+  .btn { height: 32px; border: 1px solid var(--line-2); background: var(--surface); border-radius: 6px; padding: 0 12px; font: inherit; cursor: pointer; color: var(--ink); white-space: nowrap; }
+  .btn:hover { background: var(--soft-2); }
+  .btn.sm { height: 28px; padding: 0 10px; font-size: 13px; }
+  .primary { height: 32px; border: 0; background: var(--teal); color: var(--on-teal); border-radius: 6px; padding: 0 14px; font: inherit; font-weight: 600; cursor: pointer; }
+  .primary:hover { background: var(--teal-hover); }
+  .primary:disabled { background: var(--disabled); cursor: default; }
+  .primary.sm { height: 28px; font-size: 13px; }
+  .danger-btn { color: var(--danger-ink); }
+  .pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .convo { flex: 1; overflow: auto; padding: 18px 28px; display: flex; flex-direction: column; gap: 12px; }
+  .empty { margin: auto; text-align: center; color: var(--ink-3); max-width: 440px; line-height: 1.6; }
+  .empty b { display: block; color: var(--ink); font-size: 18px; margin-bottom: 6px; }
+  .msg-user { align-self: flex-end; background: var(--soft); padding: 9px 14px; border-radius: 12px; max-width: 70%; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg-ai { max-width: 85%; line-height: 1.55; overflow-wrap: anywhere; }
+  .msg-ai p { margin: 0 0 8px; }
+  .msg-ai code, .tool code { font-family: var(--mono); font-size: 12.5px; background: var(--soft-2); padding: 1px 4px; border-radius: 4px; }
+  .msg-ai pre { background: var(--soft-2); border-radius: 6px; padding: 10px 12px; overflow: auto; font-family: var(--mono); font-size: 12.5px; }
+  .msg-ai pre code { background: none; padding: 0; }
+  .msg-ai.err { color: var(--danger-ink); }
+  .thinking { color: var(--ink-3); font-size: 13px; display: flex; gap: 8px; align-items: center; }
+  .spin { width: 12px; height: 12px; border: 2px solid var(--line-2); border-top-color: var(--teal); border-radius: 50%; animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .tool { border: 1px solid var(--line-2); border-radius: var(--radius); overflow: hidden; max-width: 85%; }
+  .tool .head { display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: var(--soft-2); font-size: 13px; cursor: pointer; }
+  .tool .head code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 520px; }
+  .tool .head .st { margin-left: auto; color: var(--ink-3); font-size: 12px; white-space: nowrap; }
+  .tool .head .st.bad { color: var(--danger-ink); }
+  .tool .out { font-family: var(--mono); font-size: 12px; border-top: 1px solid var(--line); padding: 8px 12px; white-space: pre-wrap; max-height: 220px; overflow: auto; color: var(--ink-2); }
+  .diff { font-family: var(--mono); font-size: 12.5px; border-top: 1px solid var(--line); max-height: 260px; overflow: auto; }
+  .diff div { padding: 1px 12px; white-space: pre; }
+  .diff .a { background: var(--add); color: var(--add-ink); }
+  .diff .d { background: var(--del); color: var(--del-ink); }
+  .ask { border: 1.5px solid var(--warn-line); border-radius: var(--radius); background: var(--warn-bg); padding: 12px 14px; max-width: 85%; }
+  .ask b { color: var(--warn-ink); }
+  .ask pre { background: var(--surface); border: 1px solid var(--warn-code); border-radius: 6px; padding: 8px 10px; font-family: var(--mono); font-size: 12.5px; margin: 8px 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ask .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .composer { border-top: 1px solid var(--line); padding: 12px 28px 14px; }
+  .box { border: 1px solid var(--line-2); border-radius: 10px; padding: 8px 10px; background: var(--surface); }
+  .box textarea { width: 100%; border: 0; resize: none; font: inherit; outline: none; height: 46px; background: transparent; color: var(--ink); }
+  .box .row { display: flex; align-items: center; gap: 8px; }
+  .chip { font-size: 12px; background: var(--soft); border-radius: 5px; padding: 3px 8px; color: var(--ink-2); border: 0; font-family: inherit; cursor: pointer; }
+  .chip.page { background: var(--teal-soft); color: var(--teal-dark); }
+  .chip.file { background: var(--soft); color: var(--ink-2); }
+  .attach { width: 30px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line-2); border-radius: 6px; background: var(--surface); color: var(--ink-2); cursor: pointer; padding: 0; }
+  .attach:hover { color: var(--ink); border-color: var(--ink-3); }
+  .attach svg { width: 16px; height: 16px; }
+  .files { display: flex; flex-wrap: wrap; gap: 6px; }
+  .files:empty { display: none; }
+  .files + textarea { margin-top: 6px; }
+  .box select { height: 28px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12.5px; max-width: 280px; }
+  .box .send { margin-left: auto; }
+  .host { flex: 1; min-height: 0; position: relative; background: var(--surface); }
+  .host .placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--ink-3); }
+  .navbar { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .navbar .ic { width: 30px; height: 30px; border: 0; background: none; border-radius: 6px; cursor: pointer; color: var(--ink-2); font-size: 16px; }
+  .navbar .ic:hover { background: var(--soft); }
+  .url { flex: 1; height: 32px; border: 1px solid var(--line-2); border-radius: 16px; padding: 0 14px; font: inherit; background: var(--soft-2); color: var(--ink); }
+  .offline { display: flex; align-items: center; gap: 10px; background: var(--warn-bg); color: var(--warn-ink); padding: 8px 14px; font-size: 13px; }
+  .settings { flex: 1; overflow: auto; padding: 24px 32px; }
+  .settings h2 { font-size: 18px; margin: 0 0 4px; }
+  .settings p.lead { color: var(--ink-2); margin: 0 0 18px; max-width: 720px; line-height: 1.5; }
+  .settings h4 { font-size: 12px; letter-spacing: .5px; color: var(--ink-3); margin: 22px 0 8px; }
+  .mlist { border: 1px solid var(--line-2); border-radius: var(--radius); max-width: 760px; }
+  .mlist > div { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-top: 1px solid var(--line); }
+  .mlist > div:first-child { border-top: 0; }
+  .mlist .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mlist small { color: var(--ink-3); }
+  .tag { font-size: 11px; border-radius: 4px; padding: 2px 6px; background: var(--soft); color: var(--ink-2); white-space: nowrap; }
+  .tag.ok { background: var(--teal-soft); color: var(--teal-dark); }
+  .keyrow { display: flex; gap: 8px; max-width: 760px; margin-bottom: 10px; }
+  .keyrow input, .keyrow select { height: 32px; border: 1px solid var(--line-2); border-radius: 6px; padding: 0 10px; font: inherit; background: var(--surface); color: var(--ink); }
+  .keyrow input { flex: 1; }
+  .statusbar { display: flex; align-items: center; gap: 16px; height: 32px; border-top: 1px solid var(--line); padding: 0 14px; font-size: 12px; color: var(--ink-2); background: var(--chrome); flex: none; white-space: nowrap; overflow: hidden; }
+  .statusbar .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--busy); display: inline-block; margin-right: 6px; }
+  .statusbar .dot.ok { background: var(--ok); }
+  .statusbar .dot.bad { background: var(--danger); }
+  .statusbar .stop { margin-left: auto; }
+  .overlay { position: absolute; inset: 44px 0 0 0; background: var(--veil); display: flex; align-items: center; justify-content: center; z-index: 5; }
+  .wcard { width: 480px; text-align: center; }
+  .wcard h2 { font-size: 26px; margin: 10px 0 6px; }
+  .wcard p { color: var(--ink-2); margin: 0 0 20px; line-height: 1.5; }
+  .recent { text-align: left; border: 1px solid var(--line-2); border-radius: var(--radius); margin-top: 18px; background: var(--surface); }
+  .recent div { padding: 9px 14px; border-top: 1px solid var(--line); cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
+  .recent div:first-child { border-top: 0; }
+  .recent div:hover { background: var(--soft-2); }
+  .recent small { color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .checks { display: flex; justify-content: center; gap: 16px; font-size: 13px; color: var(--ink-2); margin-top: 16px; flex-wrap: wrap; }
+  .checks .y::before { content: "\2713  "; color: var(--ok); font-weight: 700; }
+  .checks .n::before { content: "\2715  "; color: var(--ink-3); font-weight: 700; }
+  .checks .w::before { content: "\2022  "; color: var(--busy); font-weight: 700; }
+  .boot { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .boot .bar { width: 320px; height: 6px; border-radius: 4px; background: var(--track); overflow: hidden; }
+  .boot .bar div { width: 30%; height: 100%; background: var(--teal); animation: indet 1.3s ease-in-out infinite; }
+  @keyframes indet { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+  .error { color: var(--danger-ink); max-width: 520px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="window">
+  <div class="titlebar">
+    <img src="icon.png" width="22" height="22" alt="" style="border-radius:5px">
+    <b>Stowaway</b>
+    <div class="tabs">
+      <button class="tab on" data-tab="work" id="tabWork">Agent</button>
+      <button class="tab" data-tab="browser">Browser</button>
+      <button class="tab" data-tab="models" id="tabModels">Models</button>
+    </div>
+    <button class="theme-btn" style="margin-left:auto"></button>
+  </div>
+
+  <div class="main" id="main">
+    <aside class="sidebar" id="sidebar">
+      <div class="folder" id="folderBox" title="Change folder">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" style="flex:none" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        <div><b id="folderName">No folder</b><small id="folderPath"></small></div>
+      </div>
+      <h3>SESSIONS</h3>
+      <ul class="list" id="sessions"></ul>
+      <button class="btn sm" id="newSession" style="margin-top:6px">+ New session</button>
+      <h3>CHANGED FILES</h3>
+      <ul class="list" id="changed"><li class="muted">Nothing changed yet</li></ul>
+    </aside>
+
+    <section class="pane" id="workPane">
+      <div class="convo" id="convo"></div>
+      <div class="composer" id="composer">
+        <div class="box">
+          <div class="files" id="files"></div>
+          <textarea id="prompt" placeholder="Give the agent a task. Enter sends, Shift+Enter adds a line."></textarea>
+          <div class="row">
+            <button class="attach" id="attach" title="Attach files: PDF, Word (.docx) or text" aria-label="Attach files"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg></button>
+            <select id="modelPick" title="Model for this session"></select>
+            <button class="chip page" id="pageChip" hidden title="Remove"></button>
+            <button class="btn sm danger-btn" id="stopTask" hidden>Stop</button>
+            <button class="primary sm send" id="send">Send</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pane" id="chatPane" hidden>
+      <div class="host" id="chatHost"><div class="placeholder">Loading the chat…</div></div>
+    </section>
+
+    <section class="pane" id="browserPane" hidden>
+      <div class="navbar">
+        <button class="ic" id="bBack" aria-label="Back">&#x2190;</button>
+        <button class="ic" id="bFwd" aria-label="Forward">&#x2192;</button>
+        <button class="ic" id="bReload" aria-label="Reload">&#x21BB;</button>
+        <input class="url" id="url" value="https://duckduckgo.com/" aria-label="Address" spellcheck="false">
+        <button class="btn sm" id="toAgent">Send page to agent</button>
+      </div>
+      <div class="offline" id="offlineBar" hidden>&#x26A0; No internet connection. The model and agent keep working offline.</div>
+      <div class="host" id="browserHost"><div class="placeholder">Opening…</div></div>
+    </section>
+
+    <section class="pane" id="modelsPane" hidden>
+      <div class="settings">
+        <h2>Models</h2>
+        <p class="lead">The model on this USB works offline and is the default. With internet, the agent can also use free online models, or a provider you have an API key for. Keys are stored on this USB.</p>
+        <h4>AVAILABLE NOW</h4>
+        <div class="mlist" id="modelList"><div><span class="nm">Loading…</span></div></div>
+        <div id="keysBox">
+          <h4>ADD AN API KEY</h4>
+          <div class="keyrow">
+            <select id="keyProvider"></select>
+            <input type="password" id="keyValue" placeholder="Paste the API key" autocomplete="off" spellcheck="false">
+            <button class="primary" id="keySave">Save key</button>
+          </div>
+          <div id="keyMsg" class="lead" style="font-size:13px;color:var(--ink-2)"></div>
+          <h4>CONNECTED PROVIDERS</h4>
+          <div class="mlist" id="connected"><div><span class="nm muted">None yet</span></div></div>
+        </div>
+        <p class="lead" id="onlyUsbNote" hidden style="margin-top:18px">This USB was prepared to use only its own model. Online models and API keys are turned off.</p>
+      </div>
+    </section>
+  </div>
+
+  <div class="statusbar">
+    <span><span class="dot" id="mDot"></span><span id="mStatus">Model: starting…</span></span>
+    <span id="aStatus"></span>
+    <span id="netStatus"></span>
+    <span id="logStatus"></span>
+    <button class="btn sm stop" id="quit">Stop and exit</button>
+  </div>
+
+  <div class="overlay" id="welcome" hidden>
+    <div class="wcard">
+      <svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="var(--teal)" stroke-width="1.6" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+      <h2>Pick a work folder</h2>
+      <p>The agent works inside this folder. It asks before it changes files or runs commands.</p>
+      <button class="primary" id="pick" style="height:40px;padding:0 24px">Choose folder…</button>
+      <div class="recent" id="recent" hidden></div>
+      <div class="checks" id="checks"></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="bootView">
+    <div class="wcard boot">
+      <img src="icon.png" width="72" height="72" alt="">
+      <h2 id="bootTitle">Starting Stowaway</h2>
+      <div class="bar" id="bootBar"><div></div></div>
+      <p id="bootText">Reading the USB…</p>
+    </div>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

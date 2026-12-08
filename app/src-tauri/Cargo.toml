@@ -1,0 +1,38 @@
+[package]
+name = "stowaway"
+description = "Stowaway: the portable AI program that runs from the USB stick"
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "Stowaway"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["unstable"] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2", features = ["json"] }
+sysinfo = "0.40"
+getrandom = "0.2"
+base64 = "0.22"
+hex = "0.4"
+pdf-extract = "0.9"
+pulldown-cmark = { version = "0.12", default-features = false, features = ["html"] }
+genpdf = "0.2"
+subsetter = "0.1"
+lopdf = { version = "0.26", default-features = false, features = ["pom_parser"] }
+rusttype = "0.9"
+flate2 = "1"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_Security"] }

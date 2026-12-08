@@ -1,15 +1,61 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <title>Stowaway</title>
-  <rect width="512" height="512" rx="112" fill="#0e7c66"/>
-  <rect x="24" y="24" width="464" height="464" rx="96" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="4"/>
-  <g transform="rotate(-40 240 290)">
-    <rect x="186" y="118" width="108" height="92" rx="12" fill="none" stroke="#ffffff" stroke-width="22"/>
-    <rect x="212" y="146" width="22" height="22" rx="3" fill="#ffffff"/>
-    <rect x="246" y="146" width="22" height="22" rx="3" fill="#ffffff"/>
-    <rect x="160" y="200" width="160" height="236" rx="40" fill="#ffffff"/>
-    <rect x="200" y="262" width="80" height="112" rx="18" fill="#0e7c66"/>
-    <path d="M240 284 C244 307 249 312 272 318 C249 324 244 329 240 352 C236 329 231 324 208 318 C231 312 236 307 240 284 Z" fill="#ffd166"/>
+  <defs>
+    <radialGradient id="space" cx="50%" cy="38%" r="75%">
+      <stop offset="0" stop-color="#16314a"/>
+      <stop offset="0.55" stop-color="#0b1726"/>
+      <stop offset="1" stop-color="#050a12"/>
+    </radialGradient>
+    <linearGradient id="frame" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f3eee2"/>
+      <stop offset="1" stop-color="#b9b2a2"/>
+    </linearGradient>
+    <linearGradient id="planet" gradientUnits="userSpaceOnUse" x1="420" y1="590" x2="600" y2="790">
+      <stop offset="0" stop-color="#8fdcff"/>
+      <stop offset="0.35" stop-color="#2c86c8"/>
+      <stop offset="1" stop-color="#0c3159"/>
+    </linearGradient>
+    <radialGradient id="flare" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.25" stop-color="#fff6d8" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#ffd98a" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="win">
+      <polygon points="512,250 739,381 739,643 512,774 285,643 285,381"/>
+    </clipPath>
+  </defs>
+
+  <!-- tile -->
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#space)"/>
+
+  <!-- view through the window -->
+  <g clip-path="url(#win)">
+    <rect x="250" y="230" width="520" height="560" fill="#060d18"/>
+    <circle cx="372" cy="330" r="4" fill="#cfe7ff"/>
+    <circle cx="618" cy="300" r="3" fill="#cfe7ff" opacity="0.8"/>
+    <circle cx="452" cy="410" r="2.5" fill="#ffffff" opacity="0.7"/>
+    <circle cx="660" cy="452" r="2.5" fill="#ffffff" opacity="0.6"/>
+    <!-- planet with atmosphere -->
+    <circle cx="512" cy="1040" r="455" fill="#7fd4ff" opacity="0.22"/>
+    <circle cx="512" cy="1046" r="440" fill="url(#planet)"/>
+    <circle cx="512" cy="1046" r="440" fill="none" stroke="#d6f4ff" stroke-width="7" opacity="0.75"/>
   </g>
-  <path d="M392 64 C401 112 408 119 456 128 C408 137 401 144 392 192 C383 144 376 137 328 128 C376 119 383 112 392 64 Z" fill="#ffd166"/>
-  <path d="M440 200 C444 219 447 222 466 226 C447 230 444 233 440 252 C436 233 433 230 414 226 C433 222 436 219 440 200 Z" fill="#ffd166" fill-opacity="0.85"/>
+
+  <!-- hexagonal window frame with spokes -->
+  <g fill="none" stroke="url(#frame)" stroke-linejoin="round">
+    <polygon points="512,214 770,363 770,661 512,810 254,661 254,363" stroke-width="44"/>
+    <polygon points="512,250 739,381 739,643 512,774 285,643 285,381" stroke-width="10" opacity="0.6"/>
+  </g>
+  <g stroke="#2b3442" stroke-width="6" opacity="0.7">
+    <line x1="512" y1="214" x2="512" y2="250"/>
+    <line x1="770" y1="363" x2="739" y2="381"/>
+    <line x1="770" y1="661" x2="739" y2="643"/>
+    <line x1="512" y1="810" x2="512" y2="774"/>
+    <line x1="254" y1="661" x2="285" y2="643"/>
+    <line x1="254" y1="363" x2="285" y2="381"/>
+  </g>
+
+  <!-- star glow at the upper right of the window -->
+  <circle cx="690" cy="318" r="120" fill="url(#flare)"/>
+  <path d="M690 248 L698 310 L760 318 L698 326 L690 388 L682 326 L620 318 L682 310 Z" fill="#ffffff"/>
 </svg>

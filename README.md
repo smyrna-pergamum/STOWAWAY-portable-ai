@@ -12,9 +12,8 @@ No internet, no installation, no account.</p>
 > your AI to whatever computer you plug it into.
 
 > [!IMPORTANT]
-> **Status: design preview.** This repository holds the design, clickable UI prototypes and the results of a
-> real feasibility test. The USB builder itself is not built yet, so there is nothing to install. See the
-> [roadmap](#roadmap).
+> **Status: v0.1 in development.** Stowaway Builder and the Stowaway app are written and tested on a real USB
+> stick; the first installable release is being prepared. See the [roadmap](#roadmap).
 
 ## What it is
 
@@ -30,8 +29,12 @@ Two ways to use it:
 
 - **Agent mode** (default): pick a work folder and give a task. The agent reads and edits files and runs commands,
   and asks you first — *Allow once · Always allow in this folder · Don't allow*. A built-in web browser lets you
-  look things up and send a page to the agent.
+  look things up and send a page to the agent. Attach PDF, Word or text files to a task, and ask for a report:
+  the agent writes HTML, PDF or Word files — offline.
 - **Chat mode**: talk with the model.
+
+Already have a STOWAWAY stick? The builder recognizes it, checks every file, repairs what is damaged and updates
+llama.cpp, the agent and the program — without erasing your model, sessions or settings.
 
 Everything runs on the computer you plug into. Chats and logs stay on the USB, or are deleted when you stop.
 
@@ -116,11 +119,10 @@ Full details: [DESIGN.md §12](DESIGN.md) (the design document is in Turkish).
 
 | Version | Scope |
 |---|---|
-| **v0.1** | Windows builder (Tauri 2 + Rust), Windows/Linux/macOS targets (x64/ARM64), local GGUF + Hugging Face, CPU, agent and chat mode, exFAT, the Stowaway app with built-in browser, light/dark theme |
+| **v0.1** | Windows builder for x64 and ARM64 (Tauri 2 + Rust), Windows/Linux/macOS targets (x64/ARM64), local GGUF + Hugging Face, CPU + Vulkan, agent and chat mode, exFAT, the Stowaway app with built-in browser, file attachments (PDF, Word, text), documents out (HTML, PDF, Word), works offline, recognize / repair / update an existing stick, light/dark theme |
 | v0.2 | Vulkan, CUDA and Metal acceleration |
 | v0.3 | Linux and macOS packages tested on real hardware |
 | v0.4 | Several models on one stick |
-| v0.5 | Recognize, repair and update an existing stick |
 | v0.6 | Open WebUI as an advanced chat package |
 | v1.0 | Signed builds |
 
@@ -128,7 +130,11 @@ Full details: [DESIGN.md §12](DESIGN.md) (the design document is in Turkish).
 
 | Path | Contents |
 |---|---|
-| [`DESIGN.md`](DESIGN.md) | Full design (Turkish): UI, Hugging Face and llama.cpp integration, USB layout, launcher, agent mode, security, test results |
+| [`DESIGN.md`](DESIGN.md) | Full design: UI, Hugging Face and llama.cpp integration, USB layout, launcher, agent mode, security, test results |
+| [`builder/`](builder) | Stowaway Builder (Tauri 2 + Rust): drives, Hugging Face, llama.cpp releases, preparing, repair and update |
+| [`app/`](app) | Stowaway, the program on the USB: model and agent start-up, agent UI, browser, attachments, `stowaway-doc` |
+| [`agent/`](agent) | How Stowaway Agent is made from OpenCode (pinned version + patch) |
+| [`.github/workflows/release.yml`](.github/workflows/release.yml) | Builds the installers, the app and the agent for every target |
 | [`ui/index.html`](ui/index.html) | Builder prototype |
 | [`ui/app.html`](ui/app.html) | Stowaway app prototype |
 | [`ui/theme.css`](ui/theme.css) | Shared light/dark theme |

@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "resources": {
+      "../../target/release/Stowaway.exe": "resources/Stowaway.exe"
+    }
+  }
+}

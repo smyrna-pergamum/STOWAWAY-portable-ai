@@ -1,0 +1,165 @@
+# Builds everything a release needs and, for a v* tag, attaches it to the GitHub release:
+#   - Stowaway Builder installers: Windows x64 and Windows ARM64 (NSIS .exe)
+#   - Stowaway (the program on the USB) for all six targets: stowaway-app-<target>.*
+#   - Stowaway Agent (patched OpenCode) for all six targets: stowaway-agent-<target>.zip / .tar.gz
+# The builder finds stowaway-app-* and stowaway-agent-* assets on this repo's releases.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  agent:
+    name: agent ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: windows-x64, upstream: windows-x64-baseline, exe: opencode.exe, pack: zip }
+          - { target: windows-arm64, upstream: windows-arm64, exe: opencode.exe, pack: zip }
+          - { target: linux-x64, upstream: linux-x64-baseline, exe: opencode, pack: tar.gz }
+          - { target: linux-arm64, upstream: linux-arm64, exe: opencode, pack: tar.gz }
+          - { target: macos-arm64, upstream: darwin-arm64, exe: opencode, pack: tar.gz }
+          - { target: macos-x64, upstream: darwin-x64-baseline, exe: opencode, pack: tar.gz }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.4 }
+      - name: Get the pinned OpenCode source
+        run: git clone --depth 1 --branch "$(tr -d '[:space:]' < agent/UPSTREAM)" https://github.com/anomalyco/opencode.git agent-src
+      - name: Patch it into Stowaway Agent (own folders, own service name)
+        run: node agent/patch.mjs agent-src
+      - name: Install
+        working-directory: agent-src
+        run: bun install
+      - name: Build
+        working-directory: agent-src/packages/cli
+        env:
+          OPENCODE_CHANNEL: stowaway
+          OPENCODE_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && format('{0}-stowaway', github.ref_name) || '2.4.6-stowaway.dev' }}
+          OPENCODE_TARGET: ${{ matrix.upstream }}
+        run: bun run script/build.ts
+      - name: Pack
+        shell: bash
+        run: |
+          src="agent-src/packages/cli/dist/cli-${{ matrix.upstream }}/bin/${{ matrix.exe }}"
+          mkdir out
+          if [ "${{ matrix.pack }}" = zip ]; then
+            cp "$src" out/stowaway-agent.exe
+            (cd out && zip -9 ../stowaway-agent-${{ matrix.target }}.zip stowaway-agent.exe)
+          else
+            cp "$src" out/stowaway-agent && chmod 755 out/stowaway-agent
+            tar -C out -czf stowaway-agent-${{ matrix.target }}.tar.gz stowaway-agent
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-${{ matrix.target }}
+          path: stowaway-agent-${{ matrix.target }}.*
+
+  app:
+    name: app ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: windows-x64, os: windows-latest }
+          - { target: windows-arm64, os: windows-11-arm }
+          - { target: linux-x64, os: ubuntu-22.04 }
+          - { target: linux-arm64, os: ubuntu-22.04-arm }
+          - { target: macos-arm64, os: macos-14 }
+          - { target: macos-x64, os: macos-15-intel }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: app-${{ matrix.target }}
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf libfuse2 file
+      - run: npm ci
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          (cd app/src-tauri && npx tauri build --no-bundle)
+          cp target/release/Stowaway.exe stowaway-app-${{ matrix.target }}.exe
+      - name: Build (Linux AppImage)
+        if: runner.os == 'Linux'
+        run: |
+          (cd app/src-tauri && npx tauri build --bundles appimage)
+          cp target/release/bundle/appimage/*.AppImage stowaway-app-${{ matrix.target }}.AppImage
+      - name: Build (macOS app)
+        if: runner.os == 'macOS'
+        run: |
+          (cd app/src-tauri && npx tauri build --bundles app)
+          tar -C target/release/bundle/macos -czf stowaway-app-${{ matrix.target }}.tar.gz Stowaway.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ matrix.target }}
+          path: stowaway-app-${{ matrix.target }}.*
+
+  builder:
+    name: builder ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: windows-x64, os: windows-latest }
+          - { target: windows-arm64, os: windows-11-arm }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: builder-${{ matrix.target }}
+      - run: npm ci
+      - name: Unit tests
+        run: cargo test --release --workspace
+      # The builder carries the Stowaway program for its own system (tauri.release.conf.json).
+      - name: Build the Stowaway program
+        working-directory: app/src-tauri
+        run: npx tauri build --no-bundle
+      - name: Build the installer
+        shell: bash
+        run: |
+          cd builder/src-tauri
+          npx tauri build -c tauri.release.conf.json --bundles nsis
+          cd ../..
+          cp target/release/bundle/nsis/*-setup.exe "Stowaway-Builder-${{ matrix.target }}-setup.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: builder-${{ matrix.target }}
+          path: Stowaway-Builder-${{ matrix.target }}-setup.exe
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [agent, app, builder]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - run: ls -la dist
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

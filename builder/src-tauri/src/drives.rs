@@ -1,0 +1,126 @@
+//! Removable drive listing and the elevated exFAT format step.
+//!
+//! Only USB / SD bus disks that are neither the boot nor the system disk are ever listed.
+//! Formatting runs in a separate elevated PowerShell (UAC) which checks the disk number,
+//! serial number and size again right before it erases anything.
+
+use crate::util::{err, powershell, Res};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Drive {
+    pub letter: String,
+    pub label: String,
+    pub fs: String,
+    pub size: u64,
+    pub free: u64,
+    pub disk_number: u32,
+    pub disk_size: u64,
+    pub disk_name: String,
+    pub serial: String,
+    pub partitions: u32,
+}
+
+const LIST_PS: &str = r#"
+$ErrorActionPreference = 'Stop'
+$out = @()
+foreach ($d in Get-Disk | Where-Object { @('USB','SD','MMC') -contains [string]$_.BusType -and -not $_.IsBoot -and -not $_.IsSystem }) {
+  $parts = @(Get-Partition -DiskNumber $d.Number -ErrorAction SilentlyContinue)
+  foreach ($p in $parts | Where-Object { $_.DriveLetter -and $_.DriveLetter -ne [char]0 }) {
+    $v = Get-Volume -DriveLetter $p.DriveLetter -ErrorAction SilentlyContinue
+    if (-not $v) { continue }
+    $out += [pscustomobject]@{
+      letter = [string]$p.DriveLetter; label = [string]$v.FileSystemLabel; fs = [string]$v.FileSystem
+      size = [int64]$v.Size; free = [int64]$v.SizeRemaining
+      diskNumber = [int]$d.Number; diskSize = [int64]$d.Size; diskName = [string]$d.FriendlyName
+      serial = ([string]$d.SerialNumber).Trim(); partitions = $parts.Count
+    }
+  }
+}
+ConvertTo-Json -InputObject @($out) -Compress -Depth 3
+"#;
+
+pub fn list() -> Res<Vec<Drive>> {
+    let raw = powershell(LIST_PS).map_err(err("Could not list USB drives"))?;
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Ok(vec![]);
+    }
+    serde_json::from_str(raw).map_err(err("Could not read the drive list"))
+}
+
+/// Elevated format script. Arguments: disk number, expected serial, expected disk size, letter, label, log file.
+const FORMAT_PS: &str = r#"
+param([int]$Disk, [string]$Serial, [int64]$Size, [string]$Letter, [string]$Label, [string]$Log)
+$ErrorActionPreference = 'Stop'
+try {
+  $d = Get-Disk -Number $Disk
+  if (@('USB','SD','MMC') -notcontains [string]$d.BusType -or $d.IsBoot -or $d.IsSystem) { throw "Disk $Disk is not a removable disk." }
+  if ([int64]$d.Size -ne $Size -or ([string]$d.SerialNumber).Trim() -ne $Serial) { throw "The USB drive changed. Nothing was erased." }
+  $parts = @(Get-Partition -DiskNumber $Disk -ErrorAction SilentlyContinue)
+  $own = $parts | Where-Object { [string]$_.DriveLetter -eq $Letter }
+  if ($parts.Count -eq 1 -and $own) {
+    Format-Volume -DriveLetter $Letter -FileSystem exFAT -NewFileSystemLabel $Label -AllocationUnitSize 1048576 -Force -Confirm:$false | Out-Null
+  } else {
+    Clear-Disk -Number $Disk -RemoveData -RemoveOEM -Confirm:$false
+    $style = if ($Size -gt 2TB) { 'GPT' } else { 'MBR' }
+    Initialize-Disk -Number $Disk -PartitionStyle $style -ErrorAction SilentlyContinue
+    New-Partition -DiskNumber $Disk -UseMaximumSize -DriveLetter $Letter |
+      Format-Volume -FileSystem exFAT -NewFileSystemLabel $Label -AllocationUnitSize 1048576 -Force -Confirm:$false | Out-Null
+  }
+  "OK" | Out-File $Log -Encoding utf8
+} catch {
+  "ERROR: $($_.Exception.Message)" | Out-File $Log -Encoding utf8
+  exit 1
+}
+"#;
+
+pub fn format_exfat(drive: &Drive, label: &str) -> Res<()> {
+    let dir = std::env::temp_dir().join("stowaway-builder");
+    std::fs::create_dir_all(&dir).map_err(err("Could not create a temp folder"))?;
+    let script = dir.join("format.ps1");
+    let log = dir.join("format.log");
+    let _ = std::fs::remove_file(&log);
+    // UTF-8 with BOM so Windows PowerShell 5.1 reads non-ASCII paths correctly.
+    let mut body = vec![0xEF, 0xBB, 0xBF];
+    body.extend_from_slice(FORMAT_PS.as_bytes());
+    std::fs::write(&script, body).map_err(err("Could not write the format helper"))?;
+
+    let label: String = label
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .take(11)
+        .collect();
+    let label = if label.is_empty() { "STOWAWAY".to_string() } else { label };
+    let q = |s: &str| format!("'{}'", s.replace('\'', "''"));
+    let args = format!(
+        "'-NoProfile','-ExecutionPolicy','Bypass','-File',{},'-Disk','{}','-Serial',{},'-Size','{}','-Letter',{},'-Label',{},'-Log',{}",
+        q(&format!("\"{}\"", script.display())),
+        drive.disk_number,
+        q(&format!("\"{}\"", drive.serial)),
+        drive.disk_size,
+        q(&drive.letter),
+        q(&label),
+        q(&format!("\"{}\"", log.display())),
+    );
+    let launch = format!(
+        "$p = Start-Process powershell.exe -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList @({args}); exit $p.ExitCode"
+    );
+    let run = powershell(&launch);
+    let result = std::fs::read_to_string(&log).unwrap_or_default();
+    let result = result.trim_start_matches('\u{feff}').trim();
+    if result == "OK" {
+        return Ok(());
+    }
+    if let Some(msg) = result.strip_prefix("ERROR: ") {
+        return Err(format!("Format failed: {msg}"));
+    }
+    match run {
+        Err(e) if e.contains("canceled") || e.contains("cancelled") => {
+            Err("Format was cancelled at the Windows permission prompt. Nothing was erased.".into())
+        }
+        Err(e) => Err(format!("Format failed: {e}")),
+        Ok(_) => Err("Format did not finish. Nothing was written.".into()),
+    }
+}

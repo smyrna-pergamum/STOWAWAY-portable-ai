@@ -1,0 +1,19 @@
+{
+  "name": "stowaway",
+  "version": "0.1.0",
+  "private": true,
+  "description": "STOWAWAY: a portable, offline AI coding agent on a USB stick",
+  "license": "MIT",
+  "scripts": {
+    "tauri": "tauri",
+    "icons": "tauri icon assets/icon-1024.png -o builder/src-tauri/icons && tauri icon assets/icon-1024.png -o app/src-tauri/icons",
+    "builder": "tauri dev -c builder/src-tauri/tauri.conf.json",
+    "app": "tauri dev -c app/src-tauri/tauri.conf.json",
+    "build:app": "tauri build -c app/src-tauri/tauri.conf.json --no-bundle",
+    "build:builder": "tauri build -c builder/src-tauri/tauri.conf.json"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}
