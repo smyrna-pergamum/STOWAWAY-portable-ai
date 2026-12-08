@@ -195,8 +195,10 @@ fn place(wv: &tauri::Webview, b: &Bounds) {
     let _ = wv.show();
 }
 
+// Must be async: creating a webview from a synchronous command deadlocks on Windows
+// (the command runs on the main thread, which add_child waits for).
 #[tauri::command]
-fn view_show(app: tauri::AppHandle, core: S, which: String, url: Option<String>, b: Bounds) -> Result<(), String> {
+async fn view_show(app: tauri::AppHandle, core: S<'_>, which: String, url: Option<String>, b: Bounds) -> Result<(), String> {
     if let Some(wv) = app.get_webview(&which) {
         if let Some(u) = url {
             let parsed: tauri::Url = u.parse().map_err(|_| "Not a web address.")?;
@@ -387,6 +389,15 @@ fn main() {
     });
     let for_exit = core.clone();
     tauri::Builder::default()
+        // One Stowaway at a time: a second double-click brings the open window forward instead of
+        // loading the model a second time (which would need twice the memory).
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .manage(core.clone())
         .setup(move |app| {

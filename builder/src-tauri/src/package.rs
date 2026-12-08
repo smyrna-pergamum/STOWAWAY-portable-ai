@@ -134,6 +134,7 @@ pub fn run(job: &Job, resource_dir: Option<PathBuf>, cancel: &AtomicBool, emit: 
         .find(|d| d.letter == job.drive.letter && d.serial == job.drive.serial && d.disk_size == job.drive.disk_size)
         .ok_or("The USB drive is no longer connected, or a different drive now has this letter. Nothing was written.")?
         .clone();
+    drives::ensure_idle(&drive.letter)?;
 
     // 2. Resolve downloads first, so a missing package stops us before anything is erased.
     step(emit, "resolve", "Finding llama.cpp and agent packages", 0, 1, "");

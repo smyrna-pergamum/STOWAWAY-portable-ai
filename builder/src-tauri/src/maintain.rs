@@ -222,6 +222,7 @@ pub fn run(job: &MaintainJob, resource_dir: Option<PathBuf>, cancel: &AtomicBool
         .into_iter()
         .find(|d| d.letter == job.drive.letter && d.serial == job.drive.serial && d.disk_size == job.drive.disk_size)
         .ok_or("The USB drive is no longer connected, or a different drive now has this letter. Nothing was changed.")?;
+    drives::ensure_idle(&drive.letter)?;
     let usb = PathBuf::from(format!("{}:\\", drive.letter));
     let root = usb.join("Stowaway");
     let pkg = read_pkg(&drive.letter).ok_or("No finished Stowaway package is on this drive. Prepare it instead.")?;

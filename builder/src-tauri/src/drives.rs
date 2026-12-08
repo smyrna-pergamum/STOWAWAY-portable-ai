@@ -41,6 +41,39 @@ foreach ($d in Get-Disk | Where-Object { @('USB','SD','MMC') -contains [string]$
 ConvertTo-Json -InputObject @($out) -Compress -Depth 3
 "#;
 
+/// Programs running from the drive (Stowaway, llama-server, the agent). Their files are locked, so
+/// writing to the drive would stop halfway. Empty if none, or if Windows can't tell us.
+pub fn running_from(letter: &str) -> Vec<String> {
+    let letter: String = letter.chars().filter(|c| c.is_ascii_alphabetic()).take(1).collect();
+    if letter.is_empty() {
+        return vec![];
+    }
+    let script = format!(
+        "Get-CimInstance Win32_Process | Where-Object {{ $_.ExecutablePath -like '{letter}:\\*' }} | ForEach-Object {{ $_.Name }}"
+    );
+    let mut names: Vec<String> = powershell(&script)
+        .unwrap_or_default()
+        .lines()
+        .map(|l| l.trim().to_string())
+        .filter(|l| !l.is_empty())
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// Stops with a clear message when something still runs from the drive.
+pub fn ensure_idle(letter: &str) -> Res<()> {
+    let names = running_from(letter);
+    if names.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "Stowaway is still running from {letter}: ({}). Click \"Stop and exit\" in Stowaway (or close it), then try again. Nothing was changed.",
+        names.join(", ")
+    ))
+}
+
 pub fn list() -> Res<Vec<Drive>> {
     let raw = powershell(LIST_PS).map_err(err("Could not list USB drives"))?;
     let raw = raw.trim();

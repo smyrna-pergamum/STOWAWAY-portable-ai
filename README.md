@@ -7,7 +7,7 @@ Put a local AI model — and a coding agent — on a USB stick. Plug it into any
 No internet, no installation, no account.</p>
 
 <p align="center"><a href="https://smyrna-pergamum.github.io/STOWAWAY-portable-ai/"><b>🌐 Website</b></a> ·
-<a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/tag/v0.1.0"><b>Download v0.1.0</b></a></p>
+<a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/latest"><b>Download</b></a></p>
 
 <p align="center"><img src="docs/screenshots/app-agent-dark.jpg" alt="The Stowaway app on a USB stick: the agent fixed a bug and asks before running a command"></p>
 
@@ -15,8 +15,8 @@ No internet, no installation, no account.</p>
 > your AI to whatever computer you plug it into.
 
 > [!IMPORTANT]
-> **Status: v0.1.0 released — experimental.** Stowaway Builder (Windows x64 and ARM64) and the Stowaway app for
-> Windows, macOS and Linux are on the [releases page](https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/tag/v0.1.0).
+> **Status: v0.1.1 released — experimental.** Stowaway Builder (Windows x64 and ARM64) and the Stowaway app for
+> Windows, macOS and Linux are on the [releases page](https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/latest).
 > Builds are not signed yet, and only Windows has been tested on real hardware. See the [roadmap](#roadmap).
 
 ## What it is
