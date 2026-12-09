@@ -9,7 +9,7 @@ No internet, no installation, no account.</p>
 <p align="center"><a href="https://smyrna-pergamum.github.io/STOWAWAY-portable-ai/"><b>🌐 Website</b></a> ·
 <a href="https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/latest"><b>Download</b></a></p>
 
-<p align="center"><img src="docs/screenshots/app-agent-dark.jpg" alt="The Stowaway app on a USB stick: the agent fixed a bug and asks before running a command"></p>
+<p align="center"><img src="docs/media/stowaway-demo.gif" width="420" alt="Demo: a USB stick plugs into a laptop, Stowaway starts a local model, answers about a file offline, and its agent sorts a folder and asks before running a command"></p>
 
 > A *stowaway* slips on board and travels wherever the ship goes. STOWAWAY rides on your USB stick and brings
 > your AI to whatever computer you plug it into.
@@ -19,7 +19,7 @@ No internet, no installation, no account.</p>
 > [latest release](https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/latest): it puts everything else on
 > the stick. The Stowaway program and Stowaway Agent for each system are on the separate
 > [parts](https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/tag/parts) pre-release, where the builder gets them.
-> Builds are not signed yet, and only Windows has been tested on real hardware. See the [roadmap](#roadmap).
+> Builds are not signed yet. See the [roadmap](#roadmap).
 
 ## What it is
 
@@ -30,6 +30,9 @@ USB stick that carries a ready-to-run AI:
 |---|---|
 | **Stowaway Builder** | Program for Windows, macOS and Linux. Pick a USB drive, a GGUF model (from Hugging Face or your computer) and a target system. It formats the stick as exFAT if you want, downloads and verifies everything, and writes the package. |
 | **Stowaway** (on the USB) | A normal program with its own icon on the stick. Double-click it on any computer: it starts the model and opens the agent or the chat in one window. |
+
+<p align="center"><img src="docs/media/builder-demo.gif" width="720" alt="Stowaway Builder: search Hugging Face for a model, pick it, format the stick as exFAT, confirm, watch the steps, then eject"><br>
+<sub>Preparing a stick with Stowaway Builder (download sped up).</sub></p>
 
 Two ways to use it:
 
@@ -163,7 +166,7 @@ Full details: [DESIGN.md §12](DESIGN.md).
 | [`ui/theme.css`](ui/theme.css) | Shared light/dark theme |
 | [`assets/icon.svg`](assets/icon.svg) | App icon |
 | [`docs/`](docs) | [Website](https://smyrna-pergamum.github.io/STOWAWAY-portable-ai/) (GitHub Pages) |
-| [`docs/screenshots/`](docs/screenshots) | Screenshots |
+| [`docs/screenshots/`](docs/screenshots), [`docs/media/`](docs/media) | Screenshots and demo GIFs |
 
 ## Credits
 
