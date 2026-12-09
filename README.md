@@ -15,7 +15,7 @@ No internet, no installation, no account.</p>
 > your AI to whatever computer you plug it into.
 
 > [!IMPORTANT]
-> **Status: v0.2.2 released — experimental.** Download Stowaway Builder (Windows x64 and ARM64) from the
+> **Status: v0.3.0 released — experimental.** Download Stowaway Builder (Windows, macOS or Linux; x64 and ARM64) from the
 > [latest release](https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/latest): it puts everything else on
 > the stick. The Stowaway program and Stowaway Agent for each system are on the separate
 > [parts](https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/tag/parts) pre-release, where the builder gets them.
@@ -28,7 +28,7 @@ USB stick that carries a ready-to-run AI:
 
 | Part | What it does |
 |---|---|
-| **Stowaway Builder** | Windows program. Pick a USB drive, a GGUF model (from Hugging Face or your computer) and a target system. It formats the stick as exFAT if you want, downloads and verifies everything, and writes the package. |
+| **Stowaway Builder** | Program for Windows, macOS and Linux. Pick a USB drive, a GGUF model (from Hugging Face or your computer) and a target system. It formats the stick as exFAT if you want, downloads and verifies everything, and writes the package. |
 | **Stowaway** (on the USB) | A normal program with its own icon on the stick. Double-click it on any computer: it starts the model and opens the agent or the chat in one window. |
 
 Two ways to use it:
@@ -42,6 +42,10 @@ Two ways to use it:
 
 Open WebUI is stored on the stick as one archive; the first start on a computer unpacks it there (about 2 GB,
 a couple of minutes), later starts take about a minute. Your chats and settings stay on the stick.
+
+On macOS the builder formats with `diskutil` (it may ask for your password). On Linux formatting needs
+`mkfs.exfat` (package `exfatprogs`) and asks for your password through polkit; the stick must be mounted
+(desktops do that when you plug it in).
 
 Put several models on one stick: Stowaway asks which one to start, and you can change it while it runs.
 
@@ -82,7 +86,7 @@ formatting confirmation, the agent's permission card, the browser tab and the th
 ## How it works
 
 ```
-Stowaway Builder (Windows)                       USB stick (exFAT)
+Stowaway Builder (Win/macOS/Linux)               USB stick (exFAT)
 ──────────────────────────                       ─────────────────
 1 pick drive, model, target  ─┐                  Stowaway.exe / .app / .AppImage   ← double-click
 2 optional exFAT format (UAC) │                  Stowaway/
@@ -141,7 +145,7 @@ Full details: [DESIGN.md §12](DESIGN.md).
 |---|---|
 | v0.1 | Windows builder for x64 and ARM64 (Tauri 2 + Rust), Windows/Linux/macOS targets (x64/ARM64), local GGUF + Hugging Face, CPU + Vulkan, agent and chat mode, exFAT, the Stowaway app with built-in browser, file attachments (PDF, Word, text), documents out (HTML, PDF, Word), works offline, recognize / repair / update an existing stick, light/dark theme |
 | **v0.2** | NVIDIA CUDA and Apple Metal acceleration, layers fitted to the graphics card's memory, speculative decoding, several models on one stick with a model picker, Open WebUI as an optional chat interface, the stick's own drive icon, releases that hold only the builder |
-| v0.3 | Linux and macOS packages tested on real hardware |
+| v0.3 | Stowaway Builder for macOS (dmg) and Linux (AppImage, deb); Linux and macOS tested on real hardware |
 | v0.4 | Magnitude as an optional engine for the model families it supports, if it can run from a USB stick |
 | v1.0 | Signed builds |
 
