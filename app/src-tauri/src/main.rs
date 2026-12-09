@@ -52,6 +52,7 @@ fn info(core: S) -> Value {
         .map(|r| usb::load_settings(r))
         .unwrap_or_else(|| json!({}));
     let err = match (&core.root, &core.pkg) {
+        (None, _) if usb::unfinished() => Some("This USB is not ready yet: Stowaway Builder is still preparing it, or preparing stopped before the end. Wait until the builder says it is ready, or prepare the USB again.".to_string()),
         (None, _) => Some("Stowaway can't find its files. Start it from the top of the prepared USB drive (next to the Stowaway folder).".to_string()),
         (Some(r), None) => usb::read_package(r).err(),
         _ => None,
@@ -339,6 +340,16 @@ async fn view_show(
         .on_page_load(move |wv, _| {
             let _ = handle.emit("view-url", json!({ "which": label, "url": wv.url().map(|u| u.to_string()).unwrap_or_default() }));
         });
+    let (h2, l2) = (app.clone(), which.clone());
+    builder = builder.on_document_title_changed(move |_, title| {
+        let _ = h2.emit("view-title", json!({ "which": l2, "title": title }));
+    });
+    // Links that open a new window (target=_blank, window.open) open in a new Browser tab.
+    let h3 = app.clone();
+    builder = builder.on_new_window(move |url, _| {
+        let _ = h3.emit("view-new-tab", json!({ "url": url.to_string() }));
+        tauri::webview::NewWindowResponse::Deny
+    });
     if core
         .pkg
         .as_ref()
@@ -364,6 +375,25 @@ async fn view_show(
 fn view_hide(app: tauri::AppHandle, which: String) {
     if let Some(wv) = app.get_webview(&which) {
         let _ = wv.hide();
+    }
+}
+
+/// Gives the keyboard back to Stowaway's own page (a newly opened web page takes it).
+#[tauri::command]
+fn focus_main(app: tauri::AppHandle) {
+    if let Some(wv) = app.get_webview("main") {
+        let _ = wv.set_focus();
+    }
+}
+
+/// Closes a Browser tab's page.
+#[tauri::command]
+fn view_close(app: tauri::AppHandle, which: String) {
+    if which == "chat" || which == "main" {
+        return;
+    }
+    if let Some(wv) = app.get_webview(&which) {
+        let _ = wv.close();
     }
 }
 
@@ -437,9 +467,9 @@ async fn read_attachment(path: String) -> Result<Value, String> {
 
 /// Text of the page open in the browser, fetched again here (the page itself has no access to Stowaway).
 #[tauri::command]
-async fn page_text(app: tauri::AppHandle) -> Result<Value, String> {
+async fn page_text(app: tauri::AppHandle, which: Option<String>) -> Result<Value, String> {
     let url = app
-        .get_webview("browser")
+        .get_webview(which.as_deref().unwrap_or("browser"))
         .and_then(|w| w.url().ok())
         .ok_or("No page is open.")?;
     let u = url.to_string();
@@ -594,6 +624,8 @@ fn main() {
             open_terminal,
             check_tools,
             view_show,
+            view_close,
+            focus_main,
             view_hide,
             view_nav,
             page_text,

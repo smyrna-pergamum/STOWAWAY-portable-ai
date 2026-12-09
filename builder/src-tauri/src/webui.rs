@@ -2,8 +2,10 @@
 //!
 //! The USB gets a Python for the target system (python-build-standalone) and Open WebUI's packages.
 //! The packages are installed ahead of time on this computer with uv, for the target system
-//! (`--python-platform`), so the stick works offline. Everything goes to `Stowaway/webui/<target>/`:
-//! `python/` (the interpreter) and `site/` (the packages). Open WebUI is large: about 2.5 GB.
+//! (`--python-platform`), so the stick works offline. Both go into one archive,
+//! `Stowaway/webui/<target>/openwebui.zip` (`python/` and `site/` inside): Open WebUI is some 35,000
+//! small files, and USB sticks often use 1 MB clusters, where each small file would take 1 MB (and
+//! reading them one by one is slow). The Stowaway app unpacks the archive once on the computer.
 
 use crate::fetch;
 use crate::package::{Emit, Step};
@@ -19,8 +21,10 @@ use std::sync::{Arc, Mutex};
 
 /// Open WebUI supports Python 3.11 and 3.12; 3.11 has wheels for the most packages.
 pub const PYTHON: &str = "3.11";
-/// Size on the USB, shown before preparing (Python + Open WebUI's packages, CPU-only PyTorch).
-pub const ESTIMATE: u64 = 2_700_000_000;
+/// Size on the USB, shown before preparing (the archive of Python + Open WebUI's packages).
+pub const ESTIMATE: u64 = 1_000_000_000;
+/// The archive on the USB, in `webui/<target>/`.
+pub const ARCHIVE: &str = "openwebui.zip";
 const PBS: &str = "https://github.com/astral-sh/python-build-standalone/releases";
 
 /// What `package.json` records about the Open WebUI install.
@@ -32,10 +36,21 @@ pub struct Installed {
     pub files: usize,
 }
 
-/// What to download: uv (for this computer) and Python (for the target).
+/// What to download: uv and a Python for this computer (uv resolves packages with it), and
+/// Python for the target system.
 pub struct Parts {
     pub uv: Asset,
     pub python: Asset,
+    pub host_python: Asset,
+}
+
+/// The platform name of the computer the builder runs on (always Windows).
+fn host_triple() -> &'static str {
+    if cfg!(target_arch = "aarch64") {
+        "aarch64-pc-windows-msvc"
+    } else {
+        "x86_64-pc-windows-msvc"
+    }
 }
 
 fn step(emit: Emit, id: &str, label: &str, done: u64, total: u64, detail: &str) {
@@ -64,9 +79,15 @@ pub fn triple(target: &str) -> Option<&'static str> {
 /// Finds the downloads; fails before anything is written when one is missing.
 pub fn resolve(target: &str) -> Res<Parts> {
     let t = triple(target).ok_or("Open WebUI is not available for this system.")?;
+    let sums = python_list()?;
+    let find = |triple: &str, target: &str| {
+        pick_python(&sums, triple, target)
+            .ok_or_else(|| format!("No Python {PYTHON} download was found for {target}."))
+    };
     Ok(Parts {
         uv: uv()?,
-        python: python(t, target)?,
+        python: find(t, target)?,
+        host_python: find(host_triple(), "host")?,
     })
 }
 
@@ -86,16 +107,14 @@ fn uv() -> Res<Asset> {
         .ok_or_else(|| format!("The uv download ({want}) was not found."))
 }
 
-/// The newest Python 3.11 build for `triple`, from the SHA256SUMS list of the latest release.
-fn python(triple: &str, target: &str) -> Res<Asset> {
-    let sums = http()
+/// The SHA256SUMS list of the latest python-build-standalone release (every build's file name).
+fn python_list() -> Res<String> {
+    http()
         .get(&format!("{PBS}/latest/download/SHA256SUMS"))
         .call()
         .map_err(|e| format!("Could not look up Python downloads: {e}"))?
         .into_string()
-        .map_err(err("Could not read the Python download list"))?;
-    pick_python(&sums, triple, target)
-        .ok_or_else(|| format!("No Python {PYTHON} download was found for {target}."))
+        .map_err(err("Could not read the Python download list"))
 }
 
 fn pick_python(sums: &str, triple: &str, target: &str) -> Option<Asset> {
@@ -131,24 +150,14 @@ fn pick_python(sums: &str, triple: &str, target: &str) -> Option<Asset> {
     best.map(|(_, a)| a)
 }
 
-/// The Python program inside `webui/<target>/python`.
-pub fn python_exe(dir: &Path, target: &str) -> PathBuf {
-    if target.starts_with("windows") {
-        dir.join("python.exe")
-    } else {
-        dir.join("bin").join("python3")
-    }
-}
-
-/// True when the Open WebUI install on the USB looks whole.
+/// True when the Open WebUI archive is on the USB and opens.
 pub fn present(root: &Path, target: &str) -> bool {
-    let base = root.join("webui").join(target);
-    python_exe(&base.join("python"), target).is_file()
-        && base
-            .join("site")
-            .join("open_webui")
-            .join("main.py")
-            .is_file()
+    let zip = root.join("webui").join(target).join(ARCHIVE);
+    fs::File::open(zip)
+        .ok()
+        .and_then(|f| zip::ZipArchive::new(f).ok())
+        .map(|z| z.index_for_name("site/open_webui/main.py").is_some())
+        .unwrap_or(false)
 }
 
 /// Downloads uv and Python, installs Open WebUI's packages for the target into the local cache,
@@ -217,8 +226,42 @@ pub fn install(
         },
     )?;
     let base = root.join("webui").join(target);
-    step(emit, "unpack", "Writing Python to the USB", 0, 1, "");
-    fetch::extract(&py_file, &base.join("python"), cancel)?;
+    let py_dir = cache.join("webui").join(format!("{target}-python"));
+    step(emit, "unpack", "Unpacking Python", 0, 1, "");
+    let _ = fs::remove_dir_all(&py_dir);
+    fetch::extract(&py_file, &py_dir, cancel)?;
+
+    // A Python for this computer, in the cache: uv needs one to resolve packages. uv's own
+    // Python downloads are turned off (they fail on some Windows setups while linking folders).
+    let host = &parts.host_python;
+    let host_dir = cache.join("python-host").join(&host.version);
+    let host_exe = host_dir.join("python.exe");
+    if !host_exe.is_file() {
+        let host_file = cache.join("python").join(&host.name);
+        fetch::download(
+            &host.url,
+            &host_file,
+            host.size,
+            host.sha256.as_deref(),
+            None,
+            cancel,
+            &|d, t| {
+                step(
+                    emit,
+                    "download",
+                    &format!("Downloading Python {} for this computer", host.version),
+                    d,
+                    t,
+                    &host.name,
+                )
+            },
+        )?;
+        let _ = fs::remove_dir_all(&host_dir);
+        fetch::extract(&host_file, &host_dir, cancel)?;
+    }
+    if !host_exe.is_file() {
+        return Err("The Python download for this computer did not contain python.exe.".into());
+    }
 
     // Open WebUI's packages, for the target system, into the local cache first (fast disk).
     let site = cache.join("webui").join(format!("{target}-site"));
@@ -227,9 +270,10 @@ pub fn install(
     let mut cmd = Command::new(&uv);
     cmd.args(["pip", "install", "--target"])
         .arg(&site)
+        .arg("--python")
+        .arg(&host_exe)
         .args([
-            "--python",
-            PYTHON,
+            "--no-python-downloads",
             "--python-version",
             PYTHON,
             "--python-platform",
@@ -244,7 +288,6 @@ pub fn install(
         ])
         .args(["--link-mode", "copy", "open-webui"])
         .env("UV_CACHE_DIR", cache.join("uv-cache"))
-        .env("UV_PYTHON_INSTALL_DIR", cache.join("uv-python"))
         .env("NO_COLOR", "1")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -342,8 +385,8 @@ pub fn install(
         .next()
         .ok_or("Open WebUI was not installed (no open_webui package).")?;
 
-    // Then to the USB.
-    let files = copy_tree(&site, &base.join("site"), cancel, emit)?;
+    // Then to the USB, as one archive.
+    let files = pack(&[("python", &py_dir), ("site", &site)], &base, cancel, emit)?;
     Ok(Installed {
         version,
         python: py.version.clone(),
@@ -351,26 +394,42 @@ pub fn install(
     })
 }
 
-/// Copies a folder tree with progress, replacing what was there. Returns the number of files.
-fn copy_tree(from: &Path, to: &Path, cancel: &AtomicBool, emit: Emit) -> Res<usize> {
+/// Writes the folders into `<base>/openwebui.zip` (each under its name), replacing an older
+/// install. Returns the number of files.
+fn pack(trees: &[(&str, &Path)], base: &Path, cancel: &AtomicBool, emit: Emit) -> Res<usize> {
     let mut list = vec![];
-    walk(from, &mut list)?;
-    let total: u64 = list.iter().map(|(_, n)| *n).sum::<u64>().max(1);
-    let tmp = PathBuf::from(format!("{}.new", to.display()));
-    let _ = fs::remove_dir_all(&tmp);
+    for (name, dir) in trees {
+        let mut files = vec![];
+        walk(dir, &mut files)?;
+        for (p, n) in files {
+            let rel = p.strip_prefix(dir).unwrap_or(&p).to_string_lossy().replace('\\', "/");
+            list.push((format!("{name}/{rel}"), p, n));
+        }
+    }
+    let total: u64 = list.iter().map(|(_, _, n)| *n).sum::<u64>().max(1);
+    fs::create_dir_all(base).map_err(err("Could not create a folder on the USB drive"))?;
+    let out = base.join(ARCHIVE);
+    let part = base.join(format!("{ARCHIVE}.part"));
+    let file = fs::File::create(&part).map_err(err("Could not write Open WebUI to the USB drive"))?;
+    let mut zip = zip::ZipWriter::new(std::io::BufWriter::with_capacity(4 << 20, file));
+    // Fast compression: the archive is written once and unpacked on each new computer.
+    let opts = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated)
+        .compression_level(Some(1))
+        .unix_permissions(0o755);
     let mut done = 0u64;
-    for (i, (p, n)) in list.iter().enumerate() {
+    let write_err = |e: String| format!("Could not write Open WebUI to the USB drive: {e}");
+    for (i, (name, p, n)) in list.iter().enumerate() {
         if cancel.load(Ordering::Relaxed) {
+            drop(zip);
+            let _ = fs::remove_file(&part);
             return Err("Cancelled.".into());
         }
-        let rel = p.strip_prefix(from).unwrap_or(p);
-        let out = tmp.join(rel);
-        if let Some(d) = out.parent() {
-            fs::create_dir_all(d).map_err(err("Could not create a folder on the USB drive"))?;
-        }
-        fs::copy(p, &out).map_err(err("Could not write Open WebUI to the USB drive"))?;
+        zip.start_file(name.as_str(), opts).map_err(|e| write_err(e.to_string()))?;
+        let mut src = fs::File::open(p).map_err(err("Could not read an Open WebUI file"))?;
+        std::io::copy(&mut src, &mut zip).map_err(|e| write_err(e.to_string()))?;
         done += n;
-        if i % 50 == 0 {
+        if i % 200 == 0 {
             step(
                 emit,
                 "webui-copy",
@@ -381,16 +440,16 @@ fn copy_tree(from: &Path, to: &Path, cancel: &AtomicBool, emit: Emit) -> Res<usi
             );
         }
     }
-    let _ = fs::remove_dir_all(to);
-    fs::rename(&tmp, to).map_err(err("Could not finish writing Open WebUI"))?;
-    step(
-        emit,
-        "webui-copy",
-        "Writing Open WebUI to the USB",
-        total,
-        total,
-        "",
-    );
+    let mut w = zip.finish().map_err(|e| write_err(e.to_string()))?;
+    std::io::Write::flush(&mut w).map_err(|e| write_err(e.to_string()))?;
+    drop(w);
+    // Remove older layouts (loose folders) and half-written leftovers, then put the archive in place.
+    for old in ["python", "site", "python.new", "site.new"] {
+        let _ = fs::remove_dir_all(base.join(old));
+    }
+    let _ = fs::remove_file(&out);
+    fs::rename(&part, &out).map_err(err("Could not finish writing Open WebUI"))?;
+    step(emit, "webui-copy", "Writing Open WebUI to the USB", total, total, "");
     Ok(list.len())
 }
 

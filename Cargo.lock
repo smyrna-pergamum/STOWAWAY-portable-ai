@@ -3946,7 +3946,7 @@ checksum = "213701ba3370744dcd1a12960caa4843b3d68b4d1c0a5d575e0d65b2ee9d16c0"
 
 [[package]]
 name = "stowaway"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -3972,7 +3972,7 @@ dependencies = [
 
 [[package]]
 name = "stowaway-builder"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "flate2",
  "hex",

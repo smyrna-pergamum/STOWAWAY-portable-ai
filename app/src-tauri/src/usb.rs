@@ -97,6 +97,16 @@ pub fn find_root() -> Option<PathBuf> {
     })
 }
 
+/// True when the program sits next to a Stowaway folder that has no package record yet: the USB is
+/// still being prepared, or preparing stopped half way.
+pub fn unfinished() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(Path::to_path_buf))
+        .map(|d| d.join("Stowaway").is_dir() && !d.join("Stowaway").join("config").join("package.json").is_file())
+        .unwrap_or(false)
+}
+
 pub fn read_package(root: &Path) -> Result<Package, String> {
     let p = root.join("Stowaway").join("config").join("package.json");
     let text = std::fs::read_to_string(&p).map_err(|_| {

@@ -189,7 +189,7 @@ pub fn notice(job: &Job) -> String {
     if job.open_webui() {
         s.push_str("Open WebUI (Chat interface) - Open WebUI License (BSD-3-Clause with a branding clause) - https://github.com/open-webui/open-webui\n");
         s.push_str("Python (python-build-standalone) - Python Software Foundation License - https://github.com/astral-sh/python-build-standalone\n");
-        s.push_str("Open WebUI's Python packages keep their own licenses, in Stowaway/webui/<system>/site/*.dist-info.\n");
+        s.push_str("Open WebUI's Python packages keep their own licenses, in Stowaway/webui/<system>/openwebui.zip (site/*.dist-info).\n");
     }
     for m in &job.models {
         s.push_str(&format!(

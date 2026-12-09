@@ -15,7 +15,7 @@ No internet, no installation, no account.</p>
 > your AI to whatever computer you plug it into.
 
 > [!IMPORTANT]
-> **Status: v0.2.0 released — experimental.** Download Stowaway Builder (Windows x64 and ARM64) from the
+> **Status: v0.2.1 released — experimental.** Download Stowaway Builder (Windows x64 and ARM64) from the
 > [latest release](https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/latest): it puts everything else on
 > the stick. The Stowaway program and Stowaway Agent for each system are on the separate
 > [parts](https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/tag/parts) pre-release, where the builder gets them.
@@ -40,7 +40,12 @@ Two ways to use it:
 - **Chat mode**: talk with the model, in the built-in chat page or, if you choose it, in
   [Open WebUI](https://github.com/open-webui/open-webui) (installed on the stick ahead of time, so it works offline).
 
+Open WebUI is stored on the stick as one archive; the first start on a computer unpacks it there (about 2 GB,
+a couple of minutes), later starts take about a minute. Your chats and settings stay on the stick.
+
 Put several models on one stick: Stowaway asks which one to start, and you can change it while it runs.
+
+The Browser tab has tabs: + opens one (Ctrl+T), × closes it (Ctrl+W), and links that open a new window open a new tab.
 
 Stowaway uses the computer's graphics card when it can — NVIDIA (CUDA), any Vulkan card, or Apple Metal — and
 otherwise the processor. Like [Magnitude](https://github.com/magnitudedev/magnitude), it spreads a model over the

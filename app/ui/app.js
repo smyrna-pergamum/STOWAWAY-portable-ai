@@ -68,6 +68,10 @@ function bounds(el) {
 }
 async function showView(which, url) {
   const host = which === "chat" ? $("chatHost") : $("browserHost");
+  if (which !== "chat" && url == null && tabOf(which)?.opened !== true) {
+    url = tabOf(which)?.url;
+  }
+  if (tabOf(which)) tabOf(which).opened = true;
   try {
     await invoke("view_show", { which, url: url ?? null, b: bounds(host) });
   } catch (e) {
@@ -76,7 +80,7 @@ async function showView(which, url) {
 }
 function hideViews() {
   invoke("view_hide", { which: "chat" });
-  invoke("view_hide", { which: "browser" });
+  for (const t of btabs) invoke("view_hide", { which: t.id });
 }
 function setTab(t) {
   tab = t;
@@ -89,36 +93,124 @@ function setTab(t) {
   $("sidebar").hidden = !(agentMode && t === "work");
   hideViews();
   requestAnimationFrame(() => {
-    if (t === "browser") showView("browser");
+    if (t === "browser") showView(activeTab());
     if (t === "work" && !agentMode && modelReady) showView("chat");
   });
   if (t === "models") loadModelsPane();
 }
 document.querySelectorAll(".tab").forEach((x) => (x.onclick = () => setTab(x.dataset.tab)));
 new ResizeObserver(() => {
-  if (tab === "browser") showView("browser");
+  if (tab === "browser") showView(activeTab());
   if (tab === "work" && !agentMode && modelReady) showView("chat");
 }).observe(document.body);
 
-// ---------- browser ----------
+// ---------- browser (tabs) ----------
+const HOME = "https://duckduckgo.com/";
+let btabs = [{ id: "browser", url: HOME, title: "New tab" }];
+let bActive = "browser";
+let bNext = 2;
+const activeTab = () => bActive;
+const tabOf = (id) => btabs.find((t) => t.id === id);
+function hostName(u) {
+  try {
+    return new URL(u).hostname.replace(/^www\./, "") || u;
+  } catch {
+    return u;
+  }
+}
+function renderTabs() {
+  $("btabs").innerHTML =
+    btabs
+      .map(
+        (t) => `<div class="btab ${t.id === bActive ? "on" : ""}" role="tab" aria-selected="${t.id === bActive}" data-id="${t.id}" title="${esc(t.url)}">
+          <span>${esc(t.title || hostName(t.url))}</span>
+          <button type="button" data-close="${t.id}" title="Close tab" aria-label="Close tab">✕</button></div>`
+      )
+      .join("") + `<button class="add" id="bNew" type="button" title="New tab" aria-label="New tab">+</button>`;
+  $("btabs").querySelectorAll(".btab").forEach((el) => (el.onclick = (e) => !e.target.closest("[data-close]") && switchTab(el.dataset.id)));
+  $("btabs").querySelectorAll("[data-close]").forEach((el) => (el.onclick = () => closeTab(el.dataset.close)));
+  $("bNew").onclick = () => newTab();
+  const t = tabOf(bActive);
+  if (t && document.activeElement !== $("url")) $("url").value = t.url;
+}
+function switchTab(id) {
+  if (id === bActive) return;
+  invoke("view_hide", { which: bActive });
+  bActive = id;
+  renderTabs();
+  if (tab === "browser") showView(id);
+}
+function newTab(url) {
+  const id = `browser-${bNext++}`;
+  btabs.push({ id, url: url || HOME, title: url ? hostName(url) : "New tab" });
+  invoke("view_hide", { which: bActive });
+  bActive = id;
+  renderTabs();
+  if (tab !== "browser") setTab("browser");
+  else showView(id, url || HOME);
+  if (!url) {
+    // A new page takes the keyboard; give it back to the address bar.
+    setTimeout(async () => {
+      await invoke("focus_main").catch(() => {});
+      $("url").focus();
+      $("url").select();
+    }, 350);
+  }
+}
+function closeTab(id) {
+  const i = btabs.findIndex((t) => t.id === id);
+  if (i < 0) return;
+  invoke("view_close", { which: id });
+  btabs.splice(i, 1);
+  if (!btabs.length) {
+    // The last tab closed: a fresh one takes its place.
+    btabs.push({ id: `browser-${bNext++}`, url: HOME, title: "New tab" });
+  }
+  if (id === bActive) {
+    bActive = btabs[Math.min(i, btabs.length - 1)].id;
+    if (tab === "browser") showView(bActive, tabOf(bActive).url);
+  }
+  renderTabs();
+}
+renderTabs();
+listen("view-title", ({ payload }) => {
+  const t = tabOf(payload.which);
+  if (t && payload.title) {
+    t.title = payload.title;
+    renderTabs();
+  }
+});
+listen("view-new-tab", ({ payload }) => payload.url && newTab(payload.url));
+document.addEventListener("keydown", (e) => {
+  if (tab !== "browser" || !(e.ctrlKey || e.metaKey)) return;
+  if (e.key === "t") { e.preventDefault(); newTab(); }
+  if (e.key === "w") { e.preventDefault(); closeTab(bActive); }
+});
+
 function go() {
   let u = $("url").value.trim();
   if (!u) return;
   if (!/^[a-z]+:\/\//i.test(u)) u = /\s/.test(u) || !u.includes(".") ? "https://duckduckgo.com/?q=" + encodeURIComponent(u) : "https://" + u;
   $("url").value = u;
-  showView("browser", u);
+  const t = tabOf(bActive);
+  if (t) t.url = u;
+  showView(bActive, u);
 }
 $("url").addEventListener("keydown", (e) => e.key === "Enter" && go());
-$("bBack").onclick = () => invoke("view_nav", { which: "browser", action: "back" });
-$("bFwd").onclick = () => invoke("view_nav", { which: "browser", action: "forward" });
-$("bReload").onclick = () => invoke("view_nav", { which: "browser", action: "reload" });
+$("bBack").onclick = () => invoke("view_nav", { which: bActive, action: "back" });
+$("bFwd").onclick = () => invoke("view_nav", { which: bActive, action: "forward" });
+$("bReload").onclick = () => invoke("view_nav", { which: bActive, action: "reload" });
 listen("view-url", ({ payload }) => {
-  if (payload.which === "browser" && payload.url && document.activeElement !== $("url")) $("url").value = payload.url;
+  const t = tabOf(payload.which);
+  if (!t || !payload.url) return;
+  t.url = payload.url;
+  if (payload.which === bActive && document.activeElement !== $("url")) $("url").value = payload.url;
+  renderTabs();
 });
 $("toAgent").onclick = async () => {
   $("toAgent").disabled = true;
   try {
-    pageCtx = await invoke("page_text");
+    pageCtx = await invoke("page_text", { which: bActive });
     $("pageChip").textContent = "Page: " + (pageCtx.title || pageCtx.url).slice(0, 60) + "  ✕";
     $("pageChip").hidden = false;
     setTab("work");
@@ -414,11 +506,7 @@ $("changed").onclick = async (e) => {
   if (!li || !folder) return;
   try {
     const url = await invoke("open_file", { folder, path: li.dataset.path });
-    if (url) {
-      $("url").value = url;
-      setTab("browser");
-      showView("browser", url);
-    }
+    if (url) newTab(url);
   } catch (err) {
     await dialog.message(String(err), { title: "Stowaway", kind: "warning" });
   }
@@ -519,8 +607,11 @@ listen("status", ({ payload: s }) => {
     $("bootBar").hidden = true;
     $("bootTitle").textContent = "Stowaway could not start";
     $("bootText").innerHTML = `<span class="error">${esc(s.text)}</span>`;
-    $("mDot").className = "dot bad";
-    $("mStatus").textContent = "Model: stopped";
+    // Only say the model stopped when it did (Open WebUI can fail while the model runs).
+    if (!modelReady) {
+      $("mDot").className = "dot bad";
+      $("mStatus").textContent = "Model: stopped";
+    }
     return;
   }
   if (s.phase === "model") {
@@ -546,7 +637,9 @@ listen("status", ({ payload: s }) => {
 listen("model-ready", ({ payload: m }) => {
   modelReady = true;
   $("mDot").className = "dot ok";
-  $("mStatus").textContent = `Model: ${m.name} · ${m.backend}`;
+  // In chat mode the chat page shows the model's name; the status bar keeps to the essentials.
+  $("mStatus").textContent = agentMode ? `Model: ${m.name} · ${m.backend}` : `Model ready · ${m.backend}`;
+  $("mStatus").title = m.name;
   $("switchModel").hidden = (INFO?.package?.models?.length ?? 0) < 2;
   updateChecks();
   if (webuiMode) {

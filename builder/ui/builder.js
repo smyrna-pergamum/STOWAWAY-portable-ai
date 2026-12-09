@@ -16,7 +16,7 @@ const SCRIPT = { windows: "start-windows.bat", linux: "start-linux.sh", macos: "
 // Unpacked size vs. download size, measured on real packages.
 const UNPACK = { llama: 4.0, cuda: 1.6, agent: 2.05 };
 const APP_SIZE = 12 * 1024 * 1024;
-const WEBUI_SIZE = 2.7e9;
+const WEBUI_SIZE = 1.0e9;
 // llama.cpp has CUDA 12 builds only for these systems.
 const CUDA_TARGETS = ["windows-x64", "linux-x64"];
 
@@ -368,7 +368,7 @@ function render() {
     else if (!formatting && d.fs && d.fs !== "exFAT" && d.fs !== "FAT32") warns.push(["warn", `${d.letter}: uses ${d.fs}, which macOS and Linux may only read. exFAT works everywhere.`]);
     if (fits && after < Math.max(GiB, d.size * 0.05)) warns.push(["warn", `Only ${gb(after)} will be left on the USB. Chats, logs and updates need some room.`]);
     warns.push(["info", `The computer you plug into needs about ${gb(ramNeed)} of free memory for ${chosen.length > 1 ? "the largest model" : "this model"} (${Math.round(ctxK)}K context). A graphics card takes part of it.`]);
-    if (webui) warns.push(["info", "Open WebUI is downloaded and installed for the target system while the USB is prepared (about 1 GB to download). It takes a minute or two to start from the USB."]);
+    if (webui) warns.push(["info", "Open WebUI is downloaded and installed for the target system while the USB is prepared (about 1 GB to download). On each computer, the first start unpacks it there (about 2 GB, a minute or two); later starts are quick."]);
     if ($("accel").value === "cuda") warns.push(["info", "NVIDIA CUDA needs an NVIDIA graphics card with a driver from 2023 or newer. Other computers use Vulkan or the processor."]);
     warns.push(["info", `Writing takes about ${writeMin} min on a typical USB stick (25 MB/s). Faster sticks take less.`]);
     if (agent) warns.push(["info", "Without a graphics card the first agent answer can take a few minutes."]);

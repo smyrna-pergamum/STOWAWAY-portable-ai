@@ -247,6 +247,7 @@ mod online {
 #[cfg(test)]
 mod e2e {
     // Writes a real package to the USB drive D: (no format). cargo test -p stowaway-builder e2e -- --ignored --nocapture
+    // STOWAWAY_E2E_MODE=chat STOWAWAY_E2E_UI=openwebui prepares chat mode with Open WebUI.
     #[test]
     #[ignore]
     fn prepare_d() {
@@ -257,7 +258,9 @@ mod e2e {
             .expect("USB D: missing");
         let job: crate::package::Job = serde_json::from_value(serde_json::json!({
             "drive": drive, "format": false, "label": "STOWAWAY", "target": "windows-x64", "accel": "auto",
-            "mode": "agent", "startScreen": "app", "sessionLogs": "usb", "permEdit": "ask", "permShell": "ask",
+            "mode": std::env::var("STOWAWAY_E2E_MODE").unwrap_or_else(|_| "agent".into()),
+            "chatUi": std::env::var("STOWAWAY_E2E_UI").unwrap_or_else(|_| "standard".into()),
+            "startScreen": "app", "sessionLogs": "usb", "permEdit": "ask", "permShell": "ask",
             "permWeb": "ask", "ctx": 16384, "ngl": "Auto", "port": 18080, "onlyUsbModel": false, "llamaBuild": "latest",
             "hfToken": null,
             "models": [
