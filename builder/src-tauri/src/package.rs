@@ -173,10 +173,10 @@ pub fn run(
     // 1. The drive must still be the one the user picked.
     step(emit, "check", "Checking the USB drive", 0, 1, "");
     let now = drives::list()?;
-    let drive = now
+    let mut drive = now
         .iter()
-        .find(|d| d.letter == job.drive.letter && d.serial == job.drive.serial && d.disk_size == job.drive.disk_size)
-        .ok_or("The USB drive is no longer connected, or a different drive now has this letter. Nothing was written.")?
+        .find(|d| d.same_as(&job.drive))
+        .ok_or("The USB drive is no longer connected, or a different drive is in its place. Nothing was written.")?
         .clone();
     drives::ensure_idle(&drive.letter)?;
 
@@ -238,15 +238,18 @@ pub fn run(
         step(
             emit,
             "format",
-            "Formatting as exFAT (Windows asks for permission)",
+            if cfg!(windows) {
+                "Formatting as exFAT (Windows asks for permission)"
+            } else {
+                "Formatting as exFAT (your password may be asked)"
+            },
             0,
             1,
             &drive.letter,
         );
-        drives::format_exfat(&drive, &job.label)?;
-        std::thread::sleep(std::time::Duration::from_secs(2));
+        drive = drives::format_exfat(&drive, &job.label)?;
     }
-    let usb = PathBuf::from(format!("{}:\\", drive.letter));
+    let usb = drive.root();
     let root = usb.join("Stowaway");
     fs::create_dir_all(root.join("config")).map_err(err("Could not write to the USB drive"))?;
     // Mark the package incomplete until the very end.

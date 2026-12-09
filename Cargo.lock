@@ -3976,6 +3976,8 @@ version = "0.2.2"
 dependencies = [
  "flate2",
  "hex",
+ "libc",
+ "plist",
  "regex",
  "serde",
  "serde_json",

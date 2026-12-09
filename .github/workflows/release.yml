@@ -1,5 +1,5 @@
 # Builds everything a release needs. For a v* tag:
-#   - the version release (vX.Y.Z) gets only the Stowaway Builder installers (Windows x64 and ARM64),
+#   - the version release (vX.Y.Z) gets only the Stowaway Builder installers (Windows, macOS, Linux),
 #     so people download the one thing they need;
 #   - the single "parts" pre-release gets Stowaway (the program on the USB) and Stowaway Agent for all
 #     six targets: stowaway-app-<target>.* and stowaway-agent-<target>.*. The builder downloads them
@@ -128,32 +128,58 @@ jobs:
         include:
           - { target: windows-x64, os: windows-latest }
           - { target: windows-arm64, os: windows-11-arm }
+          - { target: linux-x64, os: ubuntu-22.04 }
+          - { target: linux-arm64, os: ubuntu-22.04-arm }
+          # arm64 macOS runners are not available to this account: cross-compile on the Intel runner.
+          - { target: macos-arm64, os: macos-15-intel, rust: aarch64-apple-darwin }
+          - { target: macos-x64, os: macos-15-intel, rust: x86_64-apple-darwin }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust || '' }}
       - uses: Swatinem/rust-cache@v2
         with:
           key: builder-${{ matrix.target }}
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf libfuse2 file
       - run: npm ci
       - name: Unit tests
         run: cargo test --release --workspace
-      # The builder carries the Stowaway program for its own system (tauri.release.conf.json).
+      # The Windows builder carries the Stowaway program for its own system (tauri.release.conf.json);
+      # the others download it from the "parts" release like every other part.
       - name: Build the Stowaway program
+        if: runner.os == 'Windows'
         working-directory: app/src-tauri
         run: npx tauri build --no-bundle
-      - name: Build the installer
+      - name: Build the installer (Windows)
+        if: runner.os == 'Windows'
         shell: bash
         run: |
           cd builder/src-tauri
           npx tauri build -c tauri.release.conf.json --bundles nsis
           cd ../..
           cp target/release/bundle/nsis/*-setup.exe "Stowaway-Builder-${{ matrix.target }}-setup.exe"
+      - name: Build the packages (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          (cd builder/src-tauri && npx tauri build --bundles appimage,deb)
+          cp target/release/bundle/appimage/*.AppImage "Stowaway-Builder-${{ matrix.target }}.AppImage"
+          cp target/release/bundle/deb/*.deb "Stowaway-Builder-${{ matrix.target }}.deb"
+      - name: Build the disk image (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          (cd builder/src-tauri && npx tauri build --bundles dmg --target ${{ matrix.rust }})
+          cp target/${{ matrix.rust }}/release/bundle/dmg/*.dmg "Stowaway-Builder-${{ matrix.target }}.dmg"
       - uses: actions/upload-artifact@v5
         with:
           name: builder-${{ matrix.target }}
-          path: Stowaway-Builder-${{ matrix.target }}-setup.exe
+          path: Stowaway-Builder-${{ matrix.target }}*
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')

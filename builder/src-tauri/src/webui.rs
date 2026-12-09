@@ -44,12 +44,17 @@ pub struct Parts {
     pub host_python: Asset,
 }
 
-/// The platform name of the computer the builder runs on (always Windows).
+/// The platform name of the computer the builder runs on.
 fn host_triple() -> &'static str {
-    if cfg!(target_arch = "aarch64") {
-        "aarch64-pc-windows-msvc"
+    triple(releases::own_target()).unwrap_or("x86_64-pc-windows-msvc")
+}
+
+/// A program's file name on this computer.
+fn exe(name: &str) -> String {
+    if cfg!(windows) {
+        format!("{name}.exe")
     } else {
-        "x86_64-pc-windows-msvc"
+        name.to_string()
     }
 }
 
@@ -97,7 +102,12 @@ fn uv() -> Res<Asset> {
     } else {
         "x86_64"
     };
-    let want = format!("uv-{arch}-pc-windows-msvc.zip");
+    let _ = arch;
+    let want = if cfg!(windows) {
+        format!("uv-{}.zip", host_triple())
+    } else {
+        format!("uv-{}.tar.gz", host_triple())
+    };
     let rel = get_json("https://api.github.com/repos/astral-sh/uv/releases/latest")?;
     let version = rel["tag_name"].as_str().unwrap_or("uv").to_string();
     rel["assets"]
@@ -196,12 +206,13 @@ pub fn install(
         },
     )?;
     let uv_dir = cache.join("uv").join(&parts.uv.version).join("bin");
-    if !uv_dir.join("uv.exe").is_file() {
-        fetch::extract(&uv_zip, &uv_dir, cancel)?;
-    }
-    let uv = uv_dir.join("uv.exe");
+    let uv = uv_dir.join(exe("uv"));
     if !uv.is_file() {
-        return Err("The uv download did not contain uv.exe.".into());
+        fetch::extract(&uv_zip, &uv_dir, cancel)?;
+        fetch::make_runnable(&uv_dir);
+    }
+    if !uv.is_file() {
+        return Err("The uv download did not contain the uv program.".into());
     }
 
     // Python for the target system, straight to the USB.
@@ -235,7 +246,11 @@ pub fn install(
     // Python downloads are turned off (they fail on some Windows setups while linking folders).
     let host = &parts.host_python;
     let host_dir = cache.join("python-host").join(&host.version);
-    let host_exe = host_dir.join("python.exe");
+    let host_exe = if cfg!(windows) {
+        host_dir.join("python.exe")
+    } else {
+        host_dir.join("bin").join("python3")
+    };
     if !host_exe.is_file() {
         let host_file = cache.join("python").join(&host.name);
         fetch::download(
@@ -258,9 +273,10 @@ pub fn install(
         )?;
         let _ = fs::remove_dir_all(&host_dir);
         fetch::extract(&host_file, &host_dir, cancel)?;
+        fetch::make_runnable(&host_dir);
     }
     if !host_exe.is_file() {
-        return Err("The Python download for this computer did not contain python.exe.".into());
+        return Err("The Python download for this computer did not contain Python.".into());
     }
 
     // Open WebUI's packages, for the target system, into the local cache first (fast disk).

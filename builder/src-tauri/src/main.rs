@@ -109,12 +109,19 @@ async fn inspect_usb(
     online: bool,
 ) -> Res<maintain::Existing> {
     let res = app.path().resource_dir().ok();
-    let l: String = letter
-        .chars()
-        .filter(|c| c.is_ascii_alphabetic())
-        .take(1)
-        .collect();
-    tauri::async_runtime::spawn_blocking(move || Ok(maintain::inspect(&l, res, online)))
+    tauri::async_runtime::spawn_blocking(move || {
+        // Only a drive the builder lists (a drive letter, or a USB drive's mount point).
+        let l = if cfg!(windows) {
+            letter.chars().filter(|c| c.is_ascii_alphabetic()).take(1).collect()
+        } else {
+            drives::list()?
+                .into_iter()
+                .find(|d| d.letter == letter)
+                .map(|d| d.letter)
+                .ok_or("The drive is no longer connected.")?
+        };
+        Ok(maintain::inspect(&l, res, online))
+    })
         .await
         .map_err(|e| e.to_string())?
 }
@@ -154,7 +161,14 @@ fn cancel(state: State<AppState>) {
 
 #[tauri::command]
 fn open_path(path: String) -> Res<()> {
-    std::process::Command::new("explorer.exe")
+    let opener = if cfg!(windows) {
+        "explorer.exe"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(opener)
         .arg(path)
         .spawn()
         .map(|_| ())
@@ -163,23 +177,15 @@ fn open_path(path: String) -> Res<()> {
 
 #[tauri::command]
 async fn eject(letter: String) -> Res<()> {
-    let l: String = letter
-        .chars()
-        .filter(|c| c.is_ascii_alphabetic())
-        .take(1)
-        .collect();
-    if l.is_empty() {
-        return Err("No drive.".into());
-    }
-    tauri::async_runtime::spawn_blocking(move || {
-        util::powershell(&format!(
-            "(New-Object -ComObject Shell.Application).Namespace(17).ParseName('{l}:').InvokeVerb('Eject'); Start-Sleep 2; if (Test-Path '{l}:\') {{ exit 1 }}"
-        ))
-        .map(|_| ())
-        .map_err(|_| "Windows could not eject the drive. Close any window that uses it and try again.".to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || drives::eject(&letter))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// The system this builder runs on (the default target).
+#[tauri::command]
+fn own_target() -> &'static str {
+    releases::own_target()
 }
 
 fn main() {
@@ -188,6 +194,7 @@ fn main() {
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             list_drives,
+            own_target,
             hf_search,
             hf_files,
             local_model,

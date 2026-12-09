@@ -226,6 +226,26 @@ fn safe_join(root: &Path, rel: &str) -> Option<PathBuf> {
     Some(p)
 }
 
+/// Lets the programs in a folder run (macOS and Linux; archives unpacked here lose the flag).
+pub fn make_runnable(dir: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(rd) = fs::read_dir(dir) {
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    make_runnable(&p);
+                } else {
+                    let _ = fs::set_permissions(&p, fs::Permissions::from_mode(0o755));
+                }
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
+}
+
 /// Extracts a .zip or .tar.gz into `dest` (replacing it), stripping one wrapping folder.
 /// Symlinks (exFAT has none) are replaced by copies of their targets.
 pub fn extract(archive: &Path, dest: &Path, cancel: &AtomicBool) -> Res<()> {

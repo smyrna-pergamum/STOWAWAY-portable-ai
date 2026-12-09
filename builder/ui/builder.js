@@ -43,7 +43,7 @@ async function loadDrives() {
   }
   const prev = $("drive").value;
   $("drive").innerHTML = drives
-    .map((d, i) => `<option value="${i}">${esc(d.diskName)} (${esc(d.letter)}:)</option>`)
+    .map((d, i) => `<option value="${i}">${esc(d.diskName)} (${esc(d.display)})</option>`)
     .join("");
   const keep = drives.findIndex((d) => `${d.letter}` === prev);
   if (keep >= 0) $("drive").value = String(keep);
@@ -165,6 +165,7 @@ listen("maint-done", ({ payload: o }) => {
     o.done.map((x) => `<li class="ok"><span>${esc(x)}</span></li>`).join("") +
     (o.notes || []).map((x) => `<li class="warn"><span>${esc(x)}</span></li>`).join("");
   $("done").dataset.root = o.root;
+  $("done").dataset.drive = o.root;
   $("done").classList.add("show");
   loadDrives();
 });
@@ -362,10 +363,10 @@ function render() {
   const warns = [];
   if (pkgNote) warns.push(["err", pkgNote]);
   if (f && d) {
-    if (!fits) warns.push(["err", `Not enough space: the package needs ${gb(total)}, but only ${gb(avail)} is free on ${d.letter}:.` + (formatting ? "" : " Free up space or turn on Format USB.")]);
-    if (fat32Block) warns.push(["err", `${d.letter}: uses FAT32, which can't store files larger than 4 GB. The largest model is ${gb(biggest)}. Turn on Format USB to switch to exFAT.`]);
-    else if (!formatting && d.fs === "FAT32") warns.push(["warn", `${d.letter}: uses FAT32. This model fits, but larger models won't. exFAT is recommended.`]);
-    else if (!formatting && d.fs && d.fs !== "exFAT" && d.fs !== "FAT32") warns.push(["warn", `${d.letter}: uses ${d.fs}, which macOS and Linux may only read. exFAT works everywhere.`]);
+    if (!fits) warns.push(["err", `Not enough space: the package needs ${gb(total)}, but only ${gb(avail)} is free on ${d.display}.` + (formatting ? "" : " Free up space or turn on Format USB.")]);
+    if (fat32Block) warns.push(["err", `${d.display} uses FAT32, which can't store files larger than 4 GB. The largest model is ${gb(biggest)}. Turn on Format USB to switch to exFAT.`]);
+    else if (!formatting && d.fs === "FAT32") warns.push(["warn", `${d.display} uses FAT32. This model fits, but larger models won't. exFAT is recommended.`]);
+    else if (!formatting && d.fs && d.fs !== "exFAT" && d.fs !== "FAT32") warns.push(["warn", `${d.display} uses ${d.fs}, which macOS and Linux may only read. exFAT works everywhere.`]);
     if (fits && after < Math.max(GiB, d.size * 0.05)) warns.push(["warn", `Only ${gb(after)} will be left on the USB. Chats, logs and updates need some room.`]);
     warns.push(["info", `The computer you plug into needs about ${gb(ramNeed)} of free memory for ${chosen.length > 1 ? "the largest model" : "this model"} (${Math.round(ctxK)}K context). A graphics card takes part of it.`]);
     if (webui) warns.push(["info", "Open WebUI is downloaded and installed for the target system while the USB is prepared (about 1 GB to download). On each computer, the first start unpacks it there (about 2 GB, a minute or two); later starts are quick."]);
@@ -376,7 +377,7 @@ function render() {
 
   if (d) {
     $("driveName").textContent = d.diskName;
-    $("driveMeta").textContent = `${d.letter}: · ${d.label || "No label"} · ${d.fs || "?"} · ${gb(d.size)} · ${gb(d.free)} free`;
+    $("driveMeta").textContent = `${d.display} · ${d.label || "No label"} · ${d.fs || "?"} · ${gb(d.size)} · ${gb(d.free)} free`;
     $("barFill").style.width = Math.max(2, Math.min(100, (total / d.size) * 100)) + "%";
     $("capText").textContent = `${gb(total)} / ${gb(d.size)}`;
   } else {
@@ -416,7 +417,7 @@ function render() {
   $("sideNote").textContent = agent ? "Required developer tools are checked on the target computer." : "The model runs on the hardware of the computer it's plugged into.";
 
   $("fmtRow").classList.toggle("danger", formatting);
-  $("fmtNote").textContent = formatting && d ? `All data on ${d.letter}: will be erased.` : "Existing files are kept by default.";
+  $("fmtNote").textContent = formatting && d ? `All data on ${d.display} will be erased.` : "Existing files are kept by default.";
   $("go").classList.toggle("danger", formatting);
 
   let status = "Ready to prepare", dot = "", ok = true;
@@ -522,6 +523,7 @@ listen("prep-done", ({ payload: o }) => {
   $("dNote").textContent = mode === "agent" ? "Then pick a work folder and give the agent a task." : "The chat opens when the model is loaded.";
   $("dNotes").innerHTML = (o.notes || []).map((n) => `<li class="warn"><span>${esc(n)}</span></li>`).join("");
   $("done").dataset.root = o.root;
+  $("done").dataset.drive = o.root;
   $("done").classList.add("show");
   loadDrives();
 });
@@ -538,7 +540,7 @@ $("pCancel").onclick = () => {
 };
 $("dOpen").onclick = () => invoke("open_path", { path: $("done").dataset.root });
 $("dEject").onclick = async () => {
-  const letter = $("done").dataset.root.slice(0, 1);
+  const letter = $("done").dataset.drive;
   try {
     await invoke("eject", { letter });
     $("dText").textContent = "You can remove the USB drive now.";
@@ -551,7 +553,7 @@ $("dClose").onclick = () => $("done").classList.remove("show");
 
 function showSummary() {
   const c = lastCalc;
-  $("sumTitle").textContent = `Write ${gb(c.total)} to ${c.d.letter}:?`;
+  $("sumTitle").textContent = `Write ${gb(c.total)} to ${c.d.display}?`;
   $("sumText").textContent = c.formatting
     ? `${c.d.diskName} will be erased and formatted as exFAT, then these files are written:`
     : `These files are added to ${c.d.diskName} in a Stowaway folder. Your existing files are kept.`;
@@ -607,9 +609,10 @@ $("sumOk").onclick = () => {
   $("summary").classList.remove("show");
   if ($("format").checked) {
     const d = drive();
-    $("cText").textContent = `Everything on ${d.diskName} (${d.letter}:, ${gb(d.diskSize)}) will be erased and the drive formatted as exFAT. This can't be undone.`;
+    $("cText").textContent = `Everything on ${d.diskName} (${d.display}, ${gb(d.diskSize)}) will be erased and the drive formatted as exFAT. This can't be undone.`;
     $("cInput").value = "";
-    $("cInput").placeholder = d.letter;
+    $("cInput").placeholder = d.confirm;
+  $("cLabel").textContent = d.device ? `Type ${d.confirm} (the disk's name) to confirm` : "Type the drive letter to confirm";
     $("cInput").style.borderColor = "";
     $("confirm").classList.add("show");
     $("cInput").focus();
@@ -618,7 +621,7 @@ $("sumOk").onclick = () => {
 $("cCancel").onclick = () => $("confirm").classList.remove("show");
 $("cOk").onclick = () => {
   const d = drive();
-  if ($("cInput").value.trim().toUpperCase().replace(":", "") !== d.letter) { $("cInput").style.borderColor = "var(--danger)"; return; }
+  if ($("cInput").value.trim().toUpperCase().replace(":", "") !== d.confirm.toUpperCase()) { $("cInput").style.borderColor = "var(--danger)"; return; }
   $("confirm").classList.remove("show");
   prepare();
 };
@@ -626,4 +629,13 @@ window.addEventListener("beforeunload", (e) => { if (running) e.preventDefault()
 
 render();
 loadDrives();
-loadPackages();
+// The target system starts as the one the builder runs on.
+invoke("own_target")
+  .then((t) => {
+    if ($("target").querySelector(`option[value="${t}"]`)) $("target").value = t;
+  })
+  .catch(() => {})
+  .finally(() => {
+    render();
+    loadPackages();
+  });

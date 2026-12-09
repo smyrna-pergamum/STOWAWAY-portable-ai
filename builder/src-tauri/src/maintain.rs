@@ -51,7 +51,7 @@ pub struct Existing {
 }
 
 pub fn package_json(letter: &str) -> PathBuf {
-    PathBuf::from(format!("{letter}:\\"))
+    drives::root_of(letter)
         .join("Stowaway")
         .join("config")
         .join("package.json")
@@ -70,7 +70,7 @@ fn app_file(usb: &Path) -> Option<PathBuf> {
 
 /// Reads the drive. `online` also asks GitHub what is newest.
 pub fn inspect(letter: &str, resource_dir: Option<PathBuf>, online: bool) -> Existing {
-    let usb = PathBuf::from(format!("{letter}:\\"));
+    let usb = drives::root_of(letter);
     let mut e = Existing {
         found: usb.join("Stowaway").is_dir(),
         ..Default::default()
@@ -286,10 +286,10 @@ pub fn run(
     step(emit, "check", "Checking the USB drive", 0, 1, "");
     let drive = drives::list()?
         .into_iter()
-        .find(|d| d.letter == job.drive.letter && d.serial == job.drive.serial && d.disk_size == job.drive.disk_size)
-        .ok_or("The USB drive is no longer connected, or a different drive now has this letter. Nothing was changed.")?;
+        .find(|d| d.same_as(&job.drive))
+        .ok_or("The USB drive is no longer connected, or a different drive is in its place. Nothing was changed.")?;
     drives::ensure_idle(&drive.letter)?;
-    let usb = PathBuf::from(format!("{}:\\", drive.letter));
+    let usb = drive.root();
     let root = usb.join("Stowaway");
     let pkg = read_pkg(&drive.letter)
         .ok_or("No finished Stowaway package is on this drive. Prepare it instead.")?;
@@ -632,6 +632,7 @@ mod tests {
             disk_name: "".into(),
             serial: "s".into(),
             partitions: 1,
+            ..Default::default()
         };
         let j = job_from_pkg(&p, &d, "b1");
         assert_eq!(
