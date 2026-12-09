@@ -143,6 +143,8 @@
   .shot img { width: 100%; height: auto; }
   .shot figcaption { padding: 14px 20px; color: var(--muted); font-size: 15px; }
   .shots .stack { display: grid; gap: 18px; }
+  .demo { display: grid; grid-template-columns: 0.8fr 1fr; gap: 18px; margin-top: 56px; align-items: start; }
+  .demo video, .demo img { display: block; width: 100%; height: auto; background: var(--ink); }
 
   /* download */
   .download { text-align: center; }
@@ -187,6 +189,7 @@
     .stats { grid-template-columns: 1fr 1fr; }
     .stat { border-right: 0; border-bottom: 2px solid var(--ink); padding-left: 0 !important; }
     .shots { grid-template-columns: 1fr; }
+    .demo { grid-template-columns: 1fr; }
     .dl { grid-template-columns: 1fr; }
     .dl.two, .dl.platforms, .gh { grid-template-columns: 1fr; }
     footer .cols { grid-template-columns: 1fr; }
@@ -212,6 +215,7 @@
   <div class="wrap bar">
     <a class="brand" href="#top" aria-label="STOWAWAY home"><img src="icon.svg" alt=""><span class="name">STOWAWAY</span></a>
     <nav class="links" aria-label="Sections">
+      <a href="#watch">Demo</a>
       <a href="#how">How</a>
       <a href="#features">Features</a>
       <a href="#numbers">Tested</a>
@@ -257,6 +261,26 @@
     </ul>
   </div>
 
+  <section id="watch" aria-labelledby="watch-title">
+    <div class="wrap">
+      <span class="eyebrow mono">Demo</span>
+      <h2 id="watch-title">See it <span class="hl">run.</span></h2>
+      <div class="demo">
+        <figure class="shot reveal">
+          <video controls playsinline preload="metadata" poster="media/stowaway-demo-poster.jpg" aria-label="40-second demo with voice and subtitles: plug in the stick, chat offline, let the agent work, prepare your own stick">
+            <source src="media/stowaway-demo.mp4" type="video/mp4">
+            <a href="media/stowaway-demo.mp4">Watch the demo video</a>
+          </video>
+          <figcaption>STOWAWAY in 40 seconds · with sound and subtitles</figcaption>
+        </figure>
+        <figure class="shot reveal">
+          <img src="media/builder-demo.gif" alt="Stowaway Builder: search Hugging Face for a model, pick it, format the stick as exFAT, confirm, watch the steps, then eject" loading="lazy">
+          <figcaption>Preparing a stick with Stowaway Builder (download sped up)</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
   <section class="steps" id="how" aria-labelledby="how-title">
     <div class="pin">
       <div class="wrap head">
@@ -264,7 +288,7 @@
         <h2 id="how-title">Four steps. <span class="hl">One stick.</span></h2>
       </div>
       <div class="rail" id="rail">
-        <article class="step"><span class="num">01</span><h3>Pick</h3><p>Open Stowaway Builder on Windows. Choose a USB drive, a GGUF model — from Hugging Face or your own disk — and the system you'll plug into.</p></article>
+        <article class="step"><span class="num">01</span><h3>Pick</h3><p>Open Stowaway Builder on Windows, macOS or Linux. Choose a USB drive, a GGUF model — from Hugging Face or your own disk — and the system you'll plug into.</p></article>
         <article class="step"><span class="num">02</span><h3>Write</h3><p>It formats the stick as exFAT if you want, downloads llama.cpp, the agent and the model, checks every file with SHA-256 and writes the package.</p></article>
         <article class="step"><span class="num">03</span><h3>Plug in</h3><p>On any computer, double-click <code>Stowaway</code> on the stick. It starts the model and opens the agent or the chat in one window.</p></article>
         <article class="step"><span class="num">04</span><h3>Leave no trace</h3><p>Chats, sessions and logs stay on the USB. <b>Stop and exit</b> ends everything Stowaway started on that computer.</p></article>
