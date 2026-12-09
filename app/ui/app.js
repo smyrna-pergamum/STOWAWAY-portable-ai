@@ -37,6 +37,7 @@ const THEME = {
       b.innerHTML = this.icon[this.mode] + "<span>" + this.label[this.mode] + "</span>";
       b.title = "Theme: " + this.label[this.mode];
     });
+    invoke("set_theme", { mode: this.mode }).catch(() => {});
   },
 };
 document.querySelector(".theme-btn").onclick = () => {

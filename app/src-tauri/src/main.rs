@@ -24,6 +24,8 @@ struct Core {
     /// Open WebUI's port, when the USB uses it for chat.
     webui: Mutex<Option<u16>>,
     booted: Mutex<bool>,
+    /// Light / dark / system, as chosen in Stowaway (the chat page follows it).
+    theme: Mutex<String>,
 }
 type S<'a> = State<'a, Arc<Core>>;
 
@@ -361,6 +363,11 @@ async fn view_show(
     if let Some(s) = init {
         builder = builder.initialization_script(&s);
     }
+    if which == "chat" {
+        // Before the chat page loads: its theme setting (Open WebUI and llama.cpp's page both read it).
+        let mode = core.theme.lock().unwrap().clone();
+        builder = builder.initialization_script(&theme_script(&mode, false));
+    }
     window
         .add_child(
             builder,
@@ -383,6 +390,36 @@ fn view_hide(app: tauri::AppHandle, which: String) {
 fn focus_main(app: tauri::AppHandle) {
     if let Some(wv) = app.get_webview("main") {
         let _ = wv.set_focus();
+    }
+}
+
+/// Script that gives the chat page Stowaway's theme. `now` also switches the open page at once.
+fn theme_script(mode: &str, now: bool) -> String {
+    let mode = match mode {
+        "light" | "dark" => mode,
+        _ => "system",
+    };
+    let apply = if now {
+        "const d=M==='dark'||(M==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);const c=document.documentElement.classList;c.toggle('dark',d);c.toggle('light',!d);"
+    } else {
+        ""
+    };
+    format!("(()=>{{const M={mode:?};try{{localStorage.setItem('theme',M);localStorage.setItem('mode-watcher-mode',M);}}catch(e){{}}{apply}}})();")
+}
+
+/// Stowaway's light/dark choice: the window (pages that follow the system theme see it) and the chat page.
+#[tauri::command]
+fn set_theme(app: tauri::AppHandle, core: S, mode: String) {
+    *core.theme.lock().unwrap() = mode.clone();
+    if let Some(w) = app.get_window("main") {
+        let _ = w.set_theme(match mode.as_str() {
+            "light" => Some(tauri::Theme::Light),
+            "dark" => Some(tauri::Theme::Dark),
+            _ => None,
+        });
+    }
+    if let Some(wv) = app.get_webview("chat") {
+        let _ = wv.eval(theme_script(&mode, true));
     }
 }
 
@@ -572,6 +609,7 @@ fn main() {
         agent: Mutex::new(None),
         webui: Mutex::new(None),
         booted: Mutex::new(false),
+        theme: Mutex::new("system".into()),
     });
     let for_exit = core.clone();
     tauri::Builder::default()
@@ -625,6 +663,7 @@ fn main() {
             check_tools,
             view_show,
             view_close,
+            set_theme,
             focus_main,
             view_hide,
             view_nav,

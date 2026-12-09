@@ -15,7 +15,7 @@ No internet, no installation, no account.</p>
 > your AI to whatever computer you plug it into.
 
 > [!IMPORTANT]
-> **Status: v0.2.1 released — experimental.** Download Stowaway Builder (Windows x64 and ARM64) from the
+> **Status: v0.2.2 released — experimental.** Download Stowaway Builder (Windows x64 and ARM64) from the
 > [latest release](https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/latest): it puts everything else on
 > the stick. The Stowaway program and Stowaway Agent for each system are on the separate
 > [parts](https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/tag/parts) pre-release, where the builder gets them.
