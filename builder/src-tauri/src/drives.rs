@@ -44,7 +44,11 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3
 /// Programs running from the drive (Stowaway, llama-server, the agent). Their files are locked, so
 /// writing to the drive would stop halfway. Empty if none, or if Windows can't tell us.
 pub fn running_from(letter: &str) -> Vec<String> {
-    let letter: String = letter.chars().filter(|c| c.is_ascii_alphabetic()).take(1).collect();
+    let letter: String = letter
+        .chars()
+        .filter(|c| c.is_ascii_alphabetic())
+        .take(1)
+        .collect();
     if letter.is_empty() {
         return vec![];
     }
@@ -125,7 +129,11 @@ pub fn format_exfat(drive: &Drive, label: &str) -> Res<()> {
         .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
         .take(11)
         .collect();
-    let label = if label.is_empty() { "STOWAWAY".to_string() } else { label };
+    let label = if label.is_empty() {
+        "STOWAWAY".to_string()
+    } else {
+        label
+    };
     let q = |s: &str| format!("'{}'", s.replace('\'', "''"));
     let args = format!(
         "'-NoProfile','-ExecutionPolicy','Bypass','-File',{},'-Disk','{}','-Serial',{},'-Size','{}','-Letter',{},'-Label',{},'-Log',{}",
@@ -156,4 +164,93 @@ pub fn format_exfat(drive: &Drive, label: &str) -> Res<()> {
         Err(e) => Err(format!("Format failed: {e}")),
         Ok(_) => Err("Format did not finish. Nothing was written.".into()),
     }
+}
+
+/// Windows reads a drive's icon and label from `autorun.inf` only when the drive is mounted, so a
+/// freshly prepared stick keeps the plain drive icon until it is plugged in again. Dismounting the
+/// volume (no admin rights needed for a removable drive) makes Windows mount it again at once and
+/// read the new icon. Best effort: nothing happens while a program holds files open on the drive.
+pub fn refresh_icon(letter: &str) {
+    #[cfg(windows)]
+    {
+        use std::ffi::c_void;
+        use std::os::windows::ffi::OsStrExt;
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn CreateFileW(
+                name: *const u16,
+                access: u32,
+                share: u32,
+                sa: *mut c_void,
+                disp: u32,
+                flags: u32,
+                tmpl: *mut c_void,
+            ) -> *mut c_void;
+            fn DeviceIoControl(
+                h: *mut c_void,
+                code: u32,
+                i: *mut c_void,
+                il: u32,
+                o: *mut c_void,
+                ol: u32,
+                ret: *mut u32,
+                ov: *mut c_void,
+            ) -> i32;
+            fn CloseHandle(h: *mut c_void) -> i32;
+        }
+        const LOCK: u32 = 0x0009_0018;
+        const UNLOCK: u32 = 0x0009_001C;
+        const DISMOUNT: u32 = 0x0009_0020;
+        let Some(l) = letter.chars().next().filter(char::is_ascii_alphabetic) else {
+            return;
+        };
+        let name: Vec<u16> = std::ffi::OsStr::new(&format!(r"\.\{l}:"))
+            .encode_wide()
+            .chain([0])
+            .collect();
+        unsafe {
+            // GENERIC_READ | GENERIC_WRITE, share read+write, OPEN_EXISTING
+            let h = CreateFileW(
+                name.as_ptr(),
+                0xC000_0000,
+                3,
+                std::ptr::null_mut(),
+                3,
+                0,
+                std::ptr::null_mut(),
+            );
+            if h.is_null() || h as isize == -1 {
+                return;
+            }
+            let mut n = 0u32;
+            let mut io = |code: u32| {
+                DeviceIoControl(
+                    h,
+                    code,
+                    std::ptr::null_mut(),
+                    0,
+                    std::ptr::null_mut(),
+                    0,
+                    &mut n as *mut u32,
+                    std::ptr::null_mut(),
+                ) != 0
+            };
+            let mut locked = false;
+            for _ in 0..10 {
+                locked = io(LOCK);
+                if locked {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(300));
+            }
+            if locked {
+                io(DISMOUNT);
+                io(UNLOCK);
+            }
+            CloseHandle(h);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(800));
+    }
+    #[cfg(not(windows))]
+    let _ = letter;
 }

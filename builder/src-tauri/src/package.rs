@@ -5,6 +5,7 @@ use crate::fetch;
 use crate::releases::{self, Asset};
 use crate::templates;
 use crate::util::{err, gb, Res};
+use crate::webui;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::fs;
@@ -53,7 +54,21 @@ pub struct Job {
     /// "tested" | "latest"
     pub llama_build: String,
     pub hf_token: Option<String>,
-    pub model: ModelChoice,
+    /// The models to put on the USB; the first one starts by default.
+    pub models: Vec<ModelChoice>,
+    /// Chat mode only: "standard" (llama.cpp's own chat page) | "openwebui" (Open WebUI).
+    #[serde(default = "standard_ui")]
+    pub chat_ui: String,
+}
+
+fn standard_ui() -> String {
+    "standard".into()
+}
+
+impl Job {
+    pub fn open_webui(&self) -> bool {
+        self.mode == "chat" && self.chat_ui == "openwebui"
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -79,7 +94,13 @@ pub struct Outcome {
 }
 
 fn step(emit: Emit, id: &str, label: &str, done: u64, total: u64, detail: &str) {
-    emit(Step { step: id.into(), label: label.into(), done, total, detail: detail.into() });
+    emit(Step {
+        step: id.into(),
+        label: label.into(),
+        done,
+        total,
+        detail: detail.into(),
+    });
 }
 
 pub(crate) fn cache_dir() -> PathBuf {
@@ -93,7 +114,11 @@ pub(crate) fn write_text(path: &Path, text: &str, crlf: bool) -> Res<()> {
     if let Some(p) = path.parent() {
         fs::create_dir_all(p).map_err(err("Could not create a folder on the USB drive"))?;
     }
-    let body = if crlf { text.replace("\r\n", "\n").replace('\n', "\r\n") } else { text.replace("\r\n", "\n") };
+    let body = if crlf {
+        text.replace("\r\n", "\n").replace('\n', "\r\n")
+    } else {
+        text.replace("\r\n", "\n")
+    };
     fs::write(path, body).map_err(err("Could not write to the USB drive"))
 }
 
@@ -110,20 +135,39 @@ pub(crate) fn bundled_app(resource_dir: Option<PathBuf>) -> Option<PathBuf> {
     c.into_iter().find(|p| p.is_file())
 }
 
-fn model_file_name(m: &ModelChoice) -> String {
+pub(crate) fn model_file_name(m: &ModelChoice) -> String {
     let raw = Path::new(&m.file.replace('\\', "/"))
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "model.gguf".into());
-    raw.chars().map(|c| if r#"<>:"|?*"#.contains(c) { '_' } else { c }).collect()
+    raw.chars()
+        .map(|c| if r#"<>:"|?*"#.contains(c) { '_' } else { c })
+        .collect()
 }
 
-pub fn run(job: &Job, resource_dir: Option<PathBuf>, cancel: &AtomicBool, emit: Emit) -> Res<Outcome> {
+pub fn run(
+    job: &Job,
+    resource_dir: Option<PathBuf>,
+    cancel: &AtomicBool,
+    emit: Emit,
+) -> Res<Outcome> {
     let t0 = Instant::now();
     let mut notes = vec![];
     let agent_mode = job.mode == "agent";
     if !releases::TARGETS.contains(&job.target.as_str()) {
         return Err("Unknown target system.".into());
+    }
+    if job.models.is_empty() {
+        return Err("Pick a model first.".into());
+    }
+    let mut names = std::collections::HashSet::new();
+    for m in &job.models {
+        if !names.insert(model_file_name(m).to_lowercase()) {
+            return Err(format!(
+                "Two of the models have the same file name ({}). Remove one of them.",
+                model_file_name(m)
+            ));
+        }
     }
 
     // 1. The drive must still be the one the user picked.
@@ -137,12 +181,36 @@ pub fn run(job: &Job, resource_dir: Option<PathBuf>, cancel: &AtomicBool, emit: 
     drives::ensure_idle(&drive.letter)?;
 
     // 2. Resolve downloads first, so a missing package stops us before anything is erased.
-    step(emit, "resolve", "Finding llama.cpp and agent packages", 0, 1, "");
+    step(
+        emit,
+        "resolve",
+        "Finding llama.cpp and agent packages",
+        0,
+        1,
+        "",
+    );
     let llama = releases::llama(&job.target, &job.accel, &job.llama_build)?;
-    let agent = if agent_mode { Some(releases::agent(&job.target)?) } else { None };
+    let agent = if agent_mode {
+        Some(releases::agent(&job.target)?)
+    } else {
+        None
+    };
     let own_target = job.target == releases::own_target();
-    let bundled = if own_target { bundled_app(resource_dir) } else { None };
-    let app_asset = if bundled.is_none() { releases::app(&job.target) } else { None };
+    let bundled = if own_target {
+        bundled_app(resource_dir)
+    } else {
+        None
+    };
+    let app_asset = if bundled.is_none() {
+        releases::app(&job.target)
+    } else {
+        None
+    };
+    let webui_parts = if job.open_webui() {
+        Some(webui::resolve(&job.target)?)
+    } else {
+        None
+    };
     if bundled.is_none() && app_asset.is_none() {
         notes.push(format!(
             "The Stowaway program for {} is not published yet; the USB starts with the script in the Stowaway folder.",
@@ -151,8 +219,9 @@ pub fn run(job: &Job, resource_dir: Option<PathBuf>, cancel: &AtomicBool, emit: 
     }
 
     // 3. Space check (format frees everything on the drive).
-    let need: u64 = job.model.size
+    let need: u64 = job.models.iter().map(|m| m.size).sum::<u64>()
         + llama.iter().map(|a| a.size * 3).sum::<u64>()
+        + if job.open_webui() { webui::ESTIMATE } else { 0 }
         + agent.as_ref().map(|a| a.size * 2).unwrap_or(0)
         + 60_000_000;
     let room = if job.format { drive.size } else { drive.free };
@@ -166,7 +235,14 @@ pub fn run(job: &Job, resource_dir: Option<PathBuf>, cancel: &AtomicBool, emit: 
 
     // 4. Format.
     if job.format {
-        step(emit, "format", "Formatting as exFAT (Windows asks for permission)", 0, 1, &drive.letter);
+        step(
+            emit,
+            "format",
+            "Formatting as exFAT (Windows asks for permission)",
+            0,
+            1,
+            &drive.letter,
+        );
         drives::format_exfat(&drive, &job.label)?;
         std::thread::sleep(std::time::Duration::from_secs(2));
     }
@@ -184,12 +260,33 @@ pub fn run(job: &Job, resource_dir: Option<PathBuf>, cancel: &AtomicBool, emit: 
         packs.push(a);
     }
     for a in &packs {
-        let label = if a.kind == "agent" { "Downloading Agent mode package".to_string() } else { format!("Downloading llama.cpp {} ({})", a.version, a.dest.rsplit('/').next().unwrap_or("")) };
+        let label = if a.kind == "agent" {
+            "Downloading Agent mode package".to_string()
+        } else {
+            format!(
+                "Downloading llama.cpp {} ({})",
+                a.version,
+                a.dest.rsplit('/').next().unwrap_or("")
+            )
+        };
         let file = cache.join(&a.version).join(&a.name);
-        fetch::download(&a.url, &file, a.size, a.sha256.as_deref(), None, cancel, &|d, t| {
-            step(emit, "download", &label, d, t, &a.name)
-        })?;
-        step(emit, "unpack", &format!("Writing {} to the USB", a.name), 0, 1, "");
+        fetch::download(
+            &a.url,
+            &file,
+            a.size,
+            a.sha256.as_deref(),
+            None,
+            cancel,
+            &|d, t| step(emit, "download", &label, d, t, &a.name),
+        )?;
+        step(
+            emit,
+            "unpack",
+            &format!("Writing {} to the USB", a.name),
+            0,
+            1,
+            "",
+        );
         fetch::extract(&file, &root.join(a.dest.replace('/', "\\")), cancel)?;
         written += a.size;
     }
@@ -202,13 +299,31 @@ pub fn run(job: &Job, resource_dir: Option<PathBuf>, cancel: &AtomicBool, emit: 
         have_app = true;
     } else if let Some(a) = &app_asset {
         let file = cache.join(&a.version).join(&a.name);
-        fetch::download(&a.url, &file, a.size, a.sha256.as_deref(), None, cancel, &|d, t| {
-            step(emit, "download", "Downloading the Stowaway program", d, t, &a.name)
-        })?;
+        fetch::download(
+            &a.url,
+            &file,
+            a.size,
+            a.sha256.as_deref(),
+            None,
+            cancel,
+            &|d, t| {
+                step(
+                    emit,
+                    "download",
+                    "Downloading the Stowaway program",
+                    d,
+                    t,
+                    &a.name,
+                )
+            },
+        )?;
         if a.name.ends_with(".tar.gz") || a.name.ends_with(".zip") {
             let out = usb.join("Stowaway-app.new");
             fetch::extract(&file, &out, cancel)?;
-            for e in fs::read_dir(&out).map_err(err("Could not read a folder"))?.flatten() {
+            for e in fs::read_dir(&out)
+                .map_err(err("Could not read a folder"))?
+                .flatten()
+            {
                 let to = usb.join(e.file_name());
                 let _ = fs::remove_dir_all(&to);
                 let _ = fs::remove_file(&to);
@@ -216,49 +331,97 @@ pub fn run(job: &Job, resource_dir: Option<PathBuf>, cancel: &AtomicBool, emit: 
             }
             let _ = fs::remove_dir_all(&out);
         } else {
-            let ext = if a.name.ends_with(".AppImage") { "AppImage" } else { "exe" };
-            fs::copy(&file, usb.join(format!("Stowaway.{ext}"))).map_err(err("Could not place the Stowaway program"))?;
+            let ext = if a.name.ends_with(".AppImage") {
+                "AppImage"
+            } else {
+                "exe"
+            };
+            fs::copy(&file, usb.join(format!("Stowaway.{ext}")))
+                .map_err(err("Could not place the Stowaway program"))?;
         }
         have_app = true;
     }
 
-    // 7. The model.
-    let fname = model_file_name(&job.model);
-    let model_path = root.join("models").join(&fname);
-    let sha = if job.model.source == "hf" {
-        let repo = job.model.repo.as_deref().ok_or("Missing model repository.")?;
-        let rev = job.model.revision.as_deref().unwrap_or("main");
-        let url = format!("https://huggingface.co/{repo}/resolve/{rev}/{}", job.model.file);
-        fetch::download(&url, &model_path, job.model.size, job.model.sha256.as_deref(), job.hf_token.as_deref(), cancel, &|d, t| {
-            step(emit, "model", &format!("Downloading {fname}"), d, t, "")
-        })?
-    } else {
-        let sha = fetch::copy(Path::new(&job.model.file), &model_path, cancel, &|d, t| {
-            step(emit, "model", &format!("Copying {fname} to the USB"), d, t, "")
-        })?;
-        step(emit, "verify", "Reading the model back from the USB", 0, 1, "");
-        fetch::verify(&model_path, &sha, cancel, &|d, t| step(emit, "verify", "Reading the model back from the USB", d, t, ""))?;
-        sha
+    // 7. Open WebUI (chat mode, when chosen): Python and its packages for the target system.
+    let webui_info = match &webui_parts {
+        Some(parts) => Some(webui::install(
+            parts,
+            &job.target,
+            &root,
+            &cache,
+            cancel,
+            emit,
+        )?),
+        None => None,
     };
-    written += job.model.size;
 
-    // 8. Scripts, notes, licenses.
+    // 8. The models.
+    let mut model_files = vec![];
+    for m in &job.models {
+        let fname = model_file_name(m);
+        let model_path = root.join("models").join(&fname);
+        let sha = if m.source == "hf" {
+            let repo = m.repo.as_deref().ok_or("Missing model repository.")?;
+            let rev = m.revision.as_deref().unwrap_or("main");
+            let url = format!("https://huggingface.co/{repo}/resolve/{rev}/{}", m.file);
+            fetch::download(
+                &url,
+                &model_path,
+                m.size,
+                m.sha256.as_deref(),
+                job.hf_token.as_deref(),
+                cancel,
+                &|d, t| step(emit, "model", &format!("Downloading {fname}"), d, t, ""),
+            )?
+        } else {
+            let sha = fetch::copy(Path::new(&m.file), &model_path, cancel, &|d, t| {
+                step(
+                    emit,
+                    "model",
+                    &format!("Copying {fname} to the USB"),
+                    d,
+                    t,
+                    "",
+                )
+            })?;
+            fetch::verify(&model_path, &sha, cancel, &|d, t| {
+                step(
+                    emit,
+                    "verify",
+                    &format!("Reading {fname} back from the USB"),
+                    d,
+                    t,
+                    "",
+                )
+            })?;
+            sha
+        };
+        written += m.size;
+        model_files.push((fname, sha));
+    }
+
+    // 9. Scripts, notes, licenses.
     step(emit, "files", "Writing start files and settings", 0, 1, "");
     let llama_tag = llama.first().map(|a| a.version.clone()).unwrap_or_default();
-    let backends: Vec<String> = llama.iter().map(|a| a.dest.rsplit('/').next().unwrap_or("cpu").to_string()).collect();
-    write_support(job, &usb, &root, &fname, have_app)?;
+    let backends: Vec<String> = llama
+        .iter()
+        .map(|a| a.dest.rsplit('/').next().unwrap_or("cpu").to_string())
+        .collect();
+    write_support(job, &usb, &root, &model_files[0].0, have_app)?;
 
-    // 9. Integrity record, then package.json as the very last file.
+    // 10. Integrity record, then package.json as the very last file.
     step(emit, "verify", "Checking every file on the USB", 0, 1, "");
     let manifest = Manifest {
         llama_tag,
         backends,
         agent: agent.as_ref().map(|a| a.version.clone()),
-        model_file: fname,
-        model_sha: sha,
+        models: model_files,
+        webui: webui_info,
         created: None,
     };
     write_manifest(&root, job, &manifest, cancel)?;
+    // Show the Stowaway icon and label in Explorer now, not only after the stick is plugged in again.
+    drives::refresh_icon(&drive.letter);
     step(emit, "done", "Ready", 1, 1, "");
     Ok(Outcome {
         root: usb.display().to_string(),
@@ -270,11 +433,29 @@ pub fn run(job: &Job, resource_dir: Option<PathBuf>, cancel: &AtomicBool, emit: 
 }
 
 /// Start scripts, README, autorun, icon, licenses and the data folders. Safe to run again.
-pub(crate) fn write_support(job: &Job, usb: &Path, root: &Path, fname: &str, have_app: bool) -> Res<()> {
+pub(crate) fn write_support(
+    job: &Job,
+    usb: &Path,
+    root: &Path,
+    fname: &str,
+    have_app: bool,
+) -> Res<()> {
     let agent_mode = job.mode == "agent";
-    write_text(&root.join("start-windows.bat"), &templates::start_bat(fname, job), true)?;
-    write_text(&root.join("start-linux.sh"), &templates::start_sh(fname, job, false), false)?;
-    write_text(&root.join("start-macos.command"), &templates::start_sh(fname, job, true), false)?;
+    write_text(
+        &root.join("start-windows.bat"),
+        &templates::start_bat(fname, job),
+        true,
+    )?;
+    write_text(
+        &root.join("start-linux.sh"),
+        &templates::start_sh(fname, job, false),
+        false,
+    )?;
+    write_text(
+        &root.join("start-macos.command"),
+        &templates::start_sh(fname, job, true),
+        false,
+    )?;
     // Without the program, a double-click start file still sits at the top of the drive.
     if !have_app {
         match job.target.split('-').next().unwrap_or("") {
@@ -283,23 +464,52 @@ pub(crate) fn write_support(job: &Job, usb: &Path, root: &Path, fname: &str, hav
                 "@echo off\r\ncall \"%~dp0Stowaway\\start-windows.bat\" %*\r\n",
                 true,
             )?,
-            "macos" => write_text(&usb.join("Start Stowaway.command"), "#!/bin/sh\nexec sh \"$(dirname \"$0\")/Stowaway/start-macos.command\" \"$@\"\n", false)?,
-            _ => write_text(&usb.join("Start Stowaway.sh"), "#!/bin/sh\nexec sh \"$(dirname \"$0\")/Stowaway/start-linux.sh\" \"$@\"\n", false)?,
+            "macos" => write_text(
+                &usb.join("Start Stowaway.command"),
+                "#!/bin/sh\nexec sh \"$(dirname \"$0\")/Stowaway/start-macos.command\" \"$@\"\n",
+                false,
+            )?,
+            _ => write_text(
+                &usb.join("Start Stowaway.sh"),
+                "#!/bin/sh\nexec sh \"$(dirname \"$0\")/Stowaway/start-linux.sh\" \"$@\"\n",
+                false,
+            )?,
         }
     }
-    write_text(&usb.join("README.txt"), &templates::readme(job, have_app), true)?;
-    write_text(&usb.join("autorun.inf"), &templates::autorun(&job.label), true)?;
+    write_text(
+        &usb.join("README.txt"),
+        &templates::readme(job, have_app),
+        true,
+    )?;
+    write_text(
+        &usb.join("autorun.inf"),
+        &templates::autorun(&job.label),
+        true,
+    )?;
     if have_app && job.target.starts_with("windows") {
         let ico = root.join("stowaway.ico");
         let _ = fs::write(&ico, templates::ICON_ICO);
     }
-    write_text(&root.join("licenses").join("llama.cpp-LICENSE.txt"), templates::LLAMA_LICENSE, true)?;
-    write_text(&root.join("licenses").join("NOTICE.txt"), &templates::notice(job), true)?;
+    write_text(
+        &root.join("licenses").join("llama.cpp-LICENSE.txt"),
+        templates::LLAMA_LICENSE,
+        true,
+    )?;
+    write_text(
+        &root.join("licenses").join("NOTICE.txt"),
+        &templates::notice(job),
+        true,
+    )?;
     if agent_mode {
-        write_text(&root.join("licenses").join("opencode-LICENSE.txt"), templates::OPENCODE_LICENSE, true)?;
+        write_text(
+            &root.join("licenses").join("opencode-LICENSE.txt"),
+            templates::OPENCODE_LICENSE,
+            true,
+        )?;
     }
     for d in ["data", "logs"] {
-        fs::create_dir_all(root.join(d)).map_err(err("Could not create a folder on the USB drive"))?;
+        fs::create_dir_all(root.join(d))
+            .map_err(err("Could not create a folder on the USB drive"))?;
     }
     // Hide the drive helpers in Explorer (best effort).
     #[cfg(windows)]
@@ -317,16 +527,15 @@ pub(crate) struct Manifest {
     pub llama_tag: String,
     pub backends: Vec<String>,
     pub agent: Option<String>,
-    pub model_file: String,
-    pub model_sha: String,
+    /// (file name in Stowaway/models, SHA-256) for each of the job's models, in the same order.
+    pub models: Vec<(String, String)>,
+    pub webui: Option<webui::Installed>,
     /// Kept from the first preparation when the USB is repaired or updated.
     pub created: Option<String>,
 }
 
 /// Hashes the runtime and agent files and writes `package.json` (always the last file written).
 pub(crate) fn write_manifest(root: &Path, job: &Job, m: &Manifest, cancel: &AtomicBool) -> Res<()> {
-    let fname = &m.model_file;
-    let sha = &m.model_sha;
     let mut files = vec![];
     for sub in ["runtime", "agent"] {
         let dir = root.join(sub);
@@ -338,7 +547,30 @@ pub(crate) fn write_manifest(root: &Path, job: &Job, m: &Manifest, cancel: &Atom
     for (p, h) in files {
         file_map.insert(p, json!(format!("sha256:{h}")));
     }
-    file_map.insert(format!("models/{fname}"), json!(format!("sha256:{sha}")));
+    for (fname, sha) in &m.models {
+        file_map.insert(format!("models/{fname}"), json!(format!("sha256:{sha}")));
+    }
+    let models: Vec<serde_json::Value> = job
+        .models
+        .iter()
+        .zip(&m.models)
+        .enumerate()
+        .map(|(i, (c, (fname, sha)))| {
+            json!({
+                "file": format!("models/{fname}"),
+                "name": c.name,
+                "source": c.source,
+                "repo": c.repo,
+                "revision": c.revision,
+                "path": if c.source == "hf" { Some(c.file.clone()) } else { None },
+                "sha256": sha,
+                "size": c.size,
+                "license": c.license,
+                "tools": c.tools,
+                "default": i == 0
+            })
+        })
+        .collect();
     let mut pkg = json!({
         "schema": 1,
         "created": m.created.clone().unwrap_or_else(now_iso),
@@ -354,18 +586,9 @@ pub(crate) fn write_manifest(root: &Path, job: &Job, m: &Manifest, cancel: &Atom
         "server": { "host": "127.0.0.1", "port": job.port, "ctx": job.ctx, "ngl": job.ngl },
         "permissions": { "edit": job.perm_edit, "shell": job.perm_shell, "web": job.perm_web },
         "onlyUsbModel": job.only_usb_model,
-        "models": [{
-            "file": format!("models/{fname}"),
-            "name": job.model.name,
-            "source": job.model.source,
-            "repo": job.model.repo,
-            "revision": job.model.revision,
-            "sha256": sha,
-            "size": job.model.size,
-            "license": job.model.license,
-            "tools": job.model.tools,
-            "default": true
-        }],
+        "models": models,
+        "chatUi": if job.mode == "chat" { job.chat_ui.as_str() } else { "standard" },
+        "webui": m.webui,
         "files": file_map,
     });
     if m.created.is_some() {
@@ -391,7 +614,12 @@ fn now_iso() -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60
+    )
 }
 
 #[cfg(test)]

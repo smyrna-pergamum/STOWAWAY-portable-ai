@@ -117,6 +117,13 @@
   .tag.first { margin-left: auto; }
   .tag.no { background: var(--warn-bg); color: var(--warn-ink); }
   .card select { width: 170px; }
+  .card .x { border: 0; background: none; color: var(--ink-3); font-size: 15px; width: 28px; height: 28px; border-radius: 6px; cursor: pointer; flex: none; }
+  .card .x:hover { background: var(--soft); color: var(--danger); }
+  .card .foot { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 12px; color: var(--ink-3); }
+  .card .foot .def { color: var(--teal-dark); font-weight: 600; }
+  .card .foot .link { font-size: 12px; }
+  .addmore { margin-top: 8px; }
+  .picker[hidden] { display: none; }
   .warn { display: inline-flex; align-items: center; gap: 8px; background: var(--warn-bg); color: var(--warn-ink); font-size: 13px; padding: 5px 10px; border-radius: 6px; margin-top: 8px; }
   .grid2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px 20px; }
   .chips { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
@@ -132,6 +139,8 @@
   .fmt.danger span { color: var(--danger); font-weight: 500; }
   .side h2 { margin: 0 0 14px; font-size: 16px; font-weight: 700; letter-spacing: 0.4px; }
   .stick { display: flex; justify-content: center; margin-bottom: 12px; }
+  .stick .shell { fill: var(--surface); stroke: var(--ink); }
+  .stick .pin { fill: var(--ink); }
   .files { list-style: none; margin: 0; padding: 0; }
   .files li { display: flex; align-items: center; gap: 12px; padding: 5px 0; font-size: 14px; }
   .files li svg { flex: none; color: var(--ink-2); }
@@ -207,7 +216,7 @@ footer { position: sticky; bottom: 0; }
 <div class="window">
   <div class="titlebar">
     <img src="icon.png" width="22" height="22" alt="" style="border-radius:5px">
-    <b>Stowaway Builder</b><span class="ver">v0.1</span>
+    <b>Stowaway Builder</b><span class="ver" id="ver">v0.2</span>
     <button class="theme-btn" style="margin-left:auto"></button>
   </div>
 
@@ -262,6 +271,9 @@ footer { position: sticky; bottom: 0; }
 
       <section>
         <div class="step"><span class="num">03</span><h2>MODEL</h2></div>
+        <div id="chosen"></div>
+        <button class="link addmore" id="addMore" type="button" hidden>+ Add another model</button>
+        <div class="picker" id="picker">
         <div class="seg" role="tablist">
           <button class="on" id="srcHf" role="tab">Hugging Face</button>
           <button id="srcLocal" role="tab">From computer</button>
@@ -279,17 +291,6 @@ footer { position: sticky; bottom: 0; }
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>
           For agent mode, pick a model that follows instructions and supports tool use.
         </div>
-        <div class="card" id="modelCard" hidden>
-          <div class="top">
-            <div>
-              <div class="mname" id="mName"></div>
-              <div class="msub" id="mSub"></div>
-            </div>
-            <span class="tag first" id="mLic">GGUF</span>
-            <span class="tag" id="mTools"></span>
-            <select id="quant" aria-label="Model file"></select>
-          </div>
-          <div class="warn" id="mWarn" hidden></div>
         </div>
       </section>
 
@@ -304,7 +305,9 @@ footer { position: sticky; bottom: 0; }
             </select></div>
           <div><label class="f" for="screen">Start screen</label><select id="screen"></select></div>
           <div><label class="f" for="accel">Acceleration</label>
-            <select id="accel"><option value="cpu">CPU only · Widest compatibility</option><option value="auto" selected>Auto · GPU (Vulkan) if available</option></select></div>
+            <select id="accel"><option value="cpu">CPU only · Widest compatibility</option><option value="auto" selected>Auto · GPU if available (Vulkan, Apple Metal)</option><option value="cuda">NVIDIA (CUDA) + Vulkan · about 0.8 GB more</option></select></div>
+          <div id="uiRow"><label class="f" for="chatUi">Chat interface</label>
+            <select id="chatUi"><option value="standard" selected>Standard · built in</option><option value="openwebui">Open WebUI · advanced, about 2.7 GB more</option></select></div>
           <div><label class="f" for="fs">File system</label><select id="fs"><option>exFAT</option></select></div>
           <div class="fmt" id="fmtRow" style="margin-top:22px">
             <input type="checkbox" id="format"><label for="format"><b>Format USB</b></label>
@@ -317,7 +320,7 @@ footer { position: sticky; bottom: 0; }
     <aside class="side">
       <h2 id="pkgTitle">AGENT PACKAGE</h2>
       <div class="stick" aria-hidden="true">
-        <svg width="200" height="70" viewBox="0 0 200 70"><rect x="2" y="2" width="166" height="66" rx="12" style="fill:var(--surface);stroke:var(--ink)" stroke-width="3"/><rect x="168" y="17" width="28" height="36" rx="3" style="fill:var(--surface);stroke:var(--ink)" stroke-width="3"/><rect x="178" y="26" width="6" height="6" style="fill:var(--ink)"/><rect x="178" y="39" width="6" height="6" style="fill:var(--ink)"/><rect x="36" y="17" width="96" height="36" rx="8" fill="#0e7c66"/><text x="84" y="41" text-anchor="middle" font-size="17" font-weight="700" fill="#fff" font-family="Segoe UI, sans-serif">STOWAWAY</text></svg>
+        <svg width="200" height="70" viewBox="0 0 200 70"><rect x="2" y="2" width="166" height="66" rx="12" class="shell" stroke-width="3"/><rect x="168" y="17" width="28" height="36" rx="3" class="shell" stroke-width="3"/><rect x="178" y="26" width="6" height="6" class="pin"/><rect x="178" y="39" width="6" height="6" class="pin"/><rect x="36" y="17" width="96" height="36" rx="8" fill="#0e7c66"/><text x="84" y="41" text-anchor="middle" font-size="17" font-weight="700" fill="#fff" font-family="Segoe UI, sans-serif">STOWAWAY</text></svg>
       </div>
       <ul class="files" id="files"></ul>
       <div class="sum" id="sum" hidden>

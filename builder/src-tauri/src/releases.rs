@@ -13,6 +13,7 @@ pub const AGENT_VERSION: &str = "v2.4.6";
 const AGENT_REPO: &str = "anomalyco/opencode";
 const LLAMA_REPO: &str = "ggml-org/llama.cpp";
 const APP_REPO: &str = "smyrna-pergamum/STOWAWAY-portable-ai";
+const PARTS_TAG: &str = "parts";
 
 pub const TARGETS: [&str; 6] = [
     "windows-x64",
@@ -75,12 +76,20 @@ fn agent_asset(target: &str) -> Option<&'static str> {
     })
 }
 
-fn to_asset(a: &serde_json::Value, dest: String, kind: &str, version: &str) -> Option<Asset> {
+pub(crate) fn to_asset(
+    a: &serde_json::Value,
+    dest: String,
+    kind: &str,
+    version: &str,
+) -> Option<Asset> {
     Some(Asset {
         name: a["name"].as_str()?.to_string(),
         url: a["browser_download_url"].as_str()?.to_string(),
         size: a["size"].as_u64().unwrap_or(0),
-        sha256: a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(str::to_string),
+        sha256: a["digest"]
+            .as_str()
+            .and_then(|d| d.strip_prefix("sha256:"))
+            .map(str::to_string),
         dest,
         kind: kind.to_string(),
         version: version.to_string(),
@@ -90,7 +99,9 @@ fn to_asset(a: &serde_json::Value, dest: String, kind: &str, version: &str) -> O
 /// `build` is "tested" (default), "latest", or an exact build such as "b13075" (used to repair).
 pub fn llama(target: &str, accel: &str, build: &str) -> Res<Vec<Asset>> {
     let rel = if build == "latest" {
-        let list = get_json(&format!("https://api.github.com/repos/{LLAMA_REPO}/releases?per_page=10"))?;
+        let list = get_json(&format!(
+            "https://api.github.com/repos/{LLAMA_REPO}/releases?per_page=10"
+        ))?;
         let tag = regex::Regex::new(r"^b\d+$").unwrap();
         list.as_array()
             .and_then(|a| {
@@ -104,7 +115,9 @@ pub fn llama(target: &str, accel: &str, build: &str) -> Res<Vec<Asset>> {
     } else {
         let exact = regex::Regex::new(r"^b\d+$").unwrap().is_match(build);
         let tag = if exact { build } else { TESTED_LLAMA };
-        get_json(&format!("https://api.github.com/repos/{LLAMA_REPO}/releases/tags/{tag}"))?
+        get_json(&format!(
+            "https://api.github.com/repos/{LLAMA_REPO}/releases/tags/{tag}"
+        ))?
     };
     let tag = rel["tag_name"].as_str().unwrap_or("").to_string();
     let assets = rel["assets"].as_array().cloned().unwrap_or_default();
@@ -112,14 +125,65 @@ pub fn llama(target: &str, accel: &str, build: &str) -> Res<Vec<Asset>> {
     for (backend, suffix) in llama_patterns(target, accel) {
         let name = format!("llama-{tag}{suffix}");
         match assets.iter().find(|a| a["name"] == name.as_str()) {
-            Some(a) => out.extend(to_asset(a, format!("runtime/{target}/{backend}"), "llama", &tag)),
+            Some(a) => out.extend(to_asset(
+                a,
+                format!("runtime/{target}/{backend}"),
+                "llama",
+                &tag,
+            )),
             None if backend == "cpu" => {
-                return Err(format!("llama.cpp {tag} has no package for {target} ({name})."))
+                return Err(format!(
+                    "llama.cpp {tag} has no package for {target} ({name})."
+                ))
             }
             None => {}
         }
     }
+    if accel == "cuda" {
+        out.extend(cuda_assets(&assets, target, &tag));
+    }
     Ok(out)
+}
+
+/// NVIDIA CUDA build of llama.cpp plus the CUDA runtime it needs (`cudart-…`, its own folder so
+/// repairs can swap each one). CUDA 12 runs on drivers from 2023 on; CUDA 13 builds need newer
+/// drivers and drop older cards, so 12 is used. Only x64 Windows and Linux have CUDA 12 builds.
+fn cuda_assets(assets: &[serde_json::Value], target: &str, tag: &str) -> Vec<Asset> {
+    let os = match target {
+        "windows-x64" => "win",
+        "linux-x64" => "ubuntu",
+        _ => return vec![],
+    };
+    let pack = if os == "win" { "zip" } else { r"tar\.gz" };
+    let name = |a: &serde_json::Value| a["name"].as_str().unwrap_or("").to_string();
+    let main = regex::Regex::new(&format!(
+        r"^llama-{tag}-bin-{os}-cuda-(12\.[\d.]+)-x64\.{pack}$"
+    ))
+    .unwrap();
+    let Some((a, ver)) = assets
+        .iter()
+        .find_map(|a| main.captures(&name(a)).map(|c| (a, c[1].to_string())))
+    else {
+        return vec![];
+    };
+    let rt = regex::Regex::new(&format!(
+        r"^cudart-llama-(?:{tag}-)?bin-{os}-cuda-{}-x64\.{pack}$",
+        regex::escape(&ver)
+    ))
+    .unwrap();
+    let mut out: Vec<Asset> = to_asset(a, format!("runtime/{target}/cuda"), "llama", tag)
+        .into_iter()
+        .collect();
+    match assets.iter().find(|a| rt.is_match(&name(a))) {
+        Some(r) => out.extend(to_asset(
+            r,
+            format!("runtime/{target}/cuda-rt"),
+            "llama",
+            tag,
+        )),
+        None => return vec![],
+    }
+    out
 }
 
 /// Stowaway Agent (our build of OpenCode with its own folders and port), from this project's releases.
@@ -130,7 +194,11 @@ pub fn agent(target: &str) -> Res<Asset> {
         let p = std::path::PathBuf::from(local);
         if p.is_file() {
             return Ok(Asset {
-                name: p.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+                name: p
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
                 url: format!("file:{}", p.display()),
                 size: std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0),
                 sha256: None,
@@ -140,22 +208,14 @@ pub fn agent(target: &str) -> Res<Asset> {
             });
         }
     }
-    if let Ok(rel) = get_json(&format!("https://api.github.com/repos/{APP_REPO}/releases?per_page=10")) {
-        let want = format!("stowaway-agent-{target}.");
-        let found = rel.as_array().and_then(|list| {
-            list.iter().find_map(|r| {
-                let version = r["tag_name"].as_str().unwrap_or("").to_string();
-                r["assets"].as_array()?.iter().find_map(|a| {
-                    let name = a["name"].as_str()?;
-                    (name.starts_with(&want) && (name.ends_with(".zip") || name.ends_with(".tar.gz")))
-                        .then(|| to_asset(a, format!("agent/{target}"), "agent", &version))
-                        .flatten()
-                })
-            })
-        });
-        if let Some(a) = found {
-            return Ok(a);
-        }
+    let want = format!("stowaway-agent-{target}.");
+    let is_pack = |n: &str| n.ends_with(".zip") || n.ends_with(".tar.gz");
+    if let Some(a) = find_part(
+        &|n| n.starts_with(&want) && is_pack(n),
+        format!("agent/{target}"),
+        "agent",
+    ) {
+        return Ok(a);
     }
     let want = agent_asset(target).ok_or("Unknown target system.")?;
     let rel = get_json(&format!(
@@ -168,21 +228,56 @@ pub fn agent(target: &str) -> Res<Asset> {
         .ok_or_else(|| format!("Agent package {want} not found."))
 }
 
-/// The Stowaway program for a target other than this builder's own (built by CI, attached to releases).
+/// The Stowaway program for a target other than this builder's own (built by CI).
 pub fn app(target: &str) -> Option<Asset> {
-    let rel = get_json(&format!("https://api.github.com/repos/{APP_REPO}/releases?per_page=10")).ok()?;
     let want = format!("stowaway-app-{target}");
-    rel.as_array()?.iter().find_map(|r| {
-        let version = r["tag_name"].as_str().unwrap_or("").to_string();
+    find_part(&|n| n.starts_with(&want), String::new(), "app")
+}
+
+/// The Stowaway program and agent live on one pre-release tagged `parts`, so the version releases
+/// hold only the builder installers. Its title ends with the version they belong to
+/// ("Stowaway parts v0.2.0"). Releases before v0.2 carried the parts themselves: looked at next.
+fn find_part(pick: &dyn Fn(&str) -> bool, dest: String, kind: &str) -> Option<Asset> {
+    let from = |r: &serde_json::Value, version: String| -> Option<Asset> {
         r["assets"].as_array()?.iter().find_map(|a| {
             let name = a["name"].as_str()?;
-            if name.starts_with(&want) {
-                to_asset(a, String::new(), "app", &version)
-            } else {
-                None
-            }
+            pick(name)
+                .then(|| to_asset(a, dest.clone(), kind, &version))
+                .flatten()
         })
-    })
+    };
+    if let Ok(r) = get_json(&format!(
+        "https://api.github.com/repos/{APP_REPO}/releases/tags/{PARTS_TAG}"
+    )) {
+        if let Some(a) = from(&r, parts_version(&r)) {
+            return Some(a);
+        }
+    }
+    let list = get_json(&format!(
+        "https://api.github.com/repos/{APP_REPO}/releases?per_page=10"
+    ))
+    .ok()?;
+    list.as_array()?
+        .iter()
+        .filter(|r| r["tag_name"] != PARTS_TAG)
+        .find_map(|r| from(r, r["tag_name"].as_str().unwrap_or("").to_string()))
+}
+
+fn parts_version(r: &serde_json::Value) -> String {
+    let title = r["name"].as_str().unwrap_or("");
+    title
+        .split_whitespace()
+        .last()
+        .filter(|v| v.starts_with('v'))
+        .map(str::to_string)
+        .unwrap_or_else(|| {
+            r["published_at"]
+                .as_str()
+                .unwrap_or("parts")
+                .chars()
+                .take(10)
+                .collect()
+        })
 }
 
 /// The system this builder runs on. Its own copy of the Stowaway program is for this target.
@@ -214,5 +309,31 @@ mod tests {
         }
         assert_eq!(llama_patterns("windows-x64", "auto").len(), 2);
         assert_eq!(llama_patterns("macos-arm64", "auto").len(), 1);
+        assert_eq!(llama_patterns("windows-x64", "cuda").len(), 2);
+    }
+
+    #[test]
+    fn cuda_names() {
+        let a = |n: &str| serde_json::json!({ "name": n, "browser_download_url": format!("https://x/{n}"), "size": 1 });
+        let list = vec![
+            a("llama-b9-bin-win-cuda-12.4-x64.zip"),
+            a("llama-b9-bin-win-cuda-13.5-x64.zip"),
+            a("cudart-llama-bin-win-cuda-13.5-x64.zip"),
+            a("cudart-llama-bin-win-cuda-12.4-x64.zip"),
+            a("llama-b9-bin-ubuntu-cuda-12.8-x64.tar.gz"),
+            a("cudart-llama-b9-bin-ubuntu-cuda-12.8-x64.tar.gz"),
+        ];
+        let w = cuda_assets(&list, "windows-x64", "b9");
+        assert_eq!(
+            w.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(),
+            [
+                "llama-b9-bin-win-cuda-12.4-x64.zip",
+                "cudart-llama-bin-win-cuda-12.4-x64.zip"
+            ]
+        );
+        assert_eq!(w[1].dest, "runtime/windows-x64/cuda-rt");
+        let l = cuda_assets(&list, "linux-x64", "b9");
+        assert_eq!(l.len(), 2);
+        assert!(cuda_assets(&list, "windows-arm64", "b9").is_empty());
     }
 }

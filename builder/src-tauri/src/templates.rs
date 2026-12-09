@@ -10,7 +10,11 @@ pub const OPENCODE_LICENSE: &str = include_str!("../licenses/opencode-LICENSE.tx
 pub const ICON_ICO: &[u8] = include_bytes!("../icons/icon.ico");
 
 pub fn start_bat(model: &str, job: &Job) -> String {
-    let arch = if job.target == "windows-arm64" { "arm64" } else { "x64" };
+    let arch = if job.target == "windows-arm64" {
+        "arm64"
+    } else {
+        "x64"
+    };
     format!(
         r#"@echo off
 rem Stowaway start script. Double-click Stowaway.exe on the USB instead; this is the fallback.
@@ -106,7 +110,11 @@ exec "$RT/llama-server" -m "$STOW/models/{model}" --host 127.0.0.1 --port $PORT 
 }
 
 pub fn autorun(label: &str) -> String {
-    let label = if label.trim().is_empty() { "STOWAWAY" } else { label.trim() };
+    let label = if label.trim().is_empty() {
+        "STOWAWAY"
+    } else {
+        label.trim()
+    };
     format!("[autorun]\nicon=Stowaway\\stowaway.ico\nlabel={label}\n")
 }
 
@@ -118,6 +126,8 @@ pub fn readme(job: &Job, have_app: bool) -> String {
     };
     let mode = if job.mode == "agent" {
         "Agent mode: pick a work folder when Stowaway starts. The agent can read your files; it asks before it changes files or runs commands (you can change this in the package settings)."
+    } else if job.open_webui() {
+        "Chat mode with Open WebUI: a private chat with the model on this USB. Open WebUI takes a minute or two to start."
     } else {
         "Chat mode: a private chat with the model on this USB."
     };
@@ -134,7 +144,7 @@ pub fn readme(job: &Job, have_app: bool) -> String {
 
 {start}
 WHAT IS ON THIS USB
-  Model:   {model}
+  {model}
   Target:  {target}
   {mode}
 
@@ -147,9 +157,22 @@ GOOD TO KNOW
   - Close Stowaway with "Stop and exit": it stops the model and the agent.
   - Prepared with Stowaway Builder {ver}. https://github.com/smyrna-pergamum/STOWAWAY-portable-ai
 "#,
-        model = job.model.name,
+        model =
+            if job.models.len() == 1 {
+                format!("Model:   {}", job.models[0].name)
+            } else {
+                format!(
+                "Models:  {} (starts by default), {}\n           Stowaway asks which one to start.",
+                job.models[0].name,
+                job.models[1..].iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join(", ")
+            )
+            },
         target = job.target,
-        logs = if job.session_logs == "usb" { "on this USB (Stowaway/data)" } else { "only while Stowaway runs (temporary session)" },
+        logs = if job.session_logs == "usb" {
+            "on this USB (Stowaway/data)"
+        } else {
+            "only while Stowaway runs (temporary session)"
+        },
         ver = env!("CARGO_PKG_VERSION"),
     )
 }
@@ -159,17 +182,28 @@ pub fn notice(job: &Job) -> String {
         "Third-party software on this USB\n\nllama.cpp - MIT License - https://github.com/ggml-org/llama.cpp\n",
     );
     if job.mode == "agent" {
-        s.push_str("OpenCode (Agent mode engine) - MIT License - https://github.com/anomalyco/opencode\n");
+        s.push_str(
+            "OpenCode (Agent mode engine) - MIT License - https://github.com/anomalyco/opencode\n",
+        );
     }
-    s.push_str(&format!(
-        "\nModel: {}\nSource: {}\nLicense: {}\nThe model is covered by its own license. Read it before you use or share the model.\n",
-        job.model.name,
-        job.model
-            .repo
-            .as_deref()
-            .map(|r| format!("https://huggingface.co/{r}"))
-            .unwrap_or_else(|| "a file from the preparing computer".into()),
-        job.model.license.as_deref().unwrap_or("not stated by the source"),
-    ));
+    if job.open_webui() {
+        s.push_str("Open WebUI (Chat interface) - Open WebUI License (BSD-3-Clause with a branding clause) - https://github.com/open-webui/open-webui\n");
+        s.push_str("Python (python-build-standalone) - Python Software Foundation License - https://github.com/astral-sh/python-build-standalone\n");
+        s.push_str("Open WebUI's Python packages keep their own licenses, in Stowaway/webui/<system>/site/*.dist-info.\n");
+    }
+    for m in &job.models {
+        s.push_str(&format!(
+            "\nModel: {}\nSource: {}\nLicense: {}\n",
+            m.name,
+            m.repo
+                .as_deref()
+                .map(|r| format!("https://huggingface.co/{r}"))
+                .unwrap_or_else(|| "a file from the preparing computer".into()),
+            m.license.as_deref().unwrap_or("not stated by the source"),
+        ));
+    }
+    s.push_str(
+        "\nEach model is covered by its own license. Read it before you use or share the model.\n",
+    );
     s
 }

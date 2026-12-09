@@ -3,7 +3,7 @@ resolver = "2"
 members = ["builder/src-tauri", "app/src-tauri"]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.2.0"
 authors = ["smyrna-pergamum"]
 license = "MIT"
 repository = "https://github.com/smyrna-pergamum/STOWAWAY-portable-ai"

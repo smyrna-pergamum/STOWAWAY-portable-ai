@@ -1,8 +1,9 @@
-# Builds everything a release needs and, for a v* tag, attaches it to the GitHub release:
-#   - Stowaway Builder installers: Windows x64 and Windows ARM64 (NSIS .exe)
-#   - Stowaway (the program on the USB) for all six targets: stowaway-app-<target>.*
-#   - Stowaway Agent (patched OpenCode) for all six targets: stowaway-agent-<target>.zip / .tar.gz
-# The builder finds stowaway-app-* and stowaway-agent-* assets on this repo's releases.
+# Builds everything a release needs. For a v* tag:
+#   - the version release (vX.Y.Z) gets only the Stowaway Builder installers (Windows x64 and ARM64),
+#     so people download the one thing they need;
+#   - the single "parts" pre-release gets Stowaway (the program on the USB) and Stowaway Agent for all
+#     six targets: stowaway-app-<target>.* and stowaway-agent-<target>.*. The builder downloads them
+#     from there; its title names the version they belong to ("Stowaway parts vX.Y.Z").
 name: release
 
 on:
@@ -31,8 +32,8 @@ jobs:
           - { target: macos-arm64, upstream: darwin-arm64, exe: opencode, pack: tar.gz }
           - { target: macos-x64, upstream: darwin-x64-baseline, exe: opencode, pack: tar.gz }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.4 }
@@ -62,7 +63,7 @@ jobs:
             cp "$src" out/stowaway-agent && chmod 755 out/stowaway-agent
             tar -C out -czf stowaway-agent-${{ matrix.target }}.tar.gz stowaway-agent
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: agent-${{ matrix.target }}
           path: stowaway-agent-${{ matrix.target }}.*
@@ -82,8 +83,8 @@ jobs:
           - { target: macos-arm64, os: macos-15-intel, rust: aarch64-apple-darwin }
           - { target: macos-x64, os: macos-15-intel, rust: x86_64-apple-darwin }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -113,7 +114,7 @@ jobs:
         run: |
           (cd app/src-tauri && npx tauri build --bundles app --target ${{ matrix.rust }})
           tar -C target/${{ matrix.rust }}/release/bundle/macos -czf stowaway-app-${{ matrix.target }}.tar.gz Stowaway.app
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: app-${{ matrix.target }}
           path: stowaway-app-${{ matrix.target }}.*
@@ -128,8 +129,8 @@ jobs:
           - { target: windows-x64, os: windows-latest }
           - { target: windows-arm64, os: windows-11-arm }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -149,7 +150,7 @@ jobs:
           npx tauri build -c tauri.release.conf.json --bundles nsis
           cd ../..
           cp target/release/bundle/nsis/*-setup.exe "Stowaway-Builder-${{ matrix.target }}-setup.exe"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: builder-${{ matrix.target }}
           path: Stowaway-Builder-${{ matrix.target }}-setup.exe
@@ -159,10 +160,23 @@ jobs:
     needs: [agent, app, builder]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with: { path: dist, merge-multiple: true }
       - run: ls -la dist
-      - uses: softprops/action-gh-release@v2
+      - name: Builders on the version release
+        uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
+          files: dist/Stowaway-Builder-*
           generate_release_notes: true
+          make_latest: true
+      - name: App and agent on the "parts" pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          notes="Parts that Stowaway Builder puts on the USB stick: the Stowaway program and Stowaway Agent for every system. You don't need to download these yourself: get Stowaway Builder from the latest release."
+          if ! gh release view parts >/dev/null 2>&1; then
+            gh release create parts --target "$GITHUB_SHA" --prerelease --title "Stowaway parts $GITHUB_REF_NAME" --notes "$notes"
+          fi
+          gh release upload parts dist/stowaway-app-* dist/stowaway-agent-* --clobber
+          gh release edit parts --prerelease --title "Stowaway parts $GITHUB_REF_NAME" --notes "$notes"

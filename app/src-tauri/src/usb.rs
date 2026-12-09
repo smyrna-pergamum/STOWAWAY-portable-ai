@@ -32,6 +32,8 @@ pub struct ModelEntry {
     pub tools: bool,
     #[serde(default)]
     pub license: Option<String>,
+    #[serde(default)]
+    pub default: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -50,6 +52,15 @@ pub struct Package {
     pub backends: Vec<String>,
     #[serde(default)]
     pub llamacpp: String,
+    /// "cpu" | "auto" | "cuda" (as chosen in the builder).
+    #[serde(default)]
+    pub acceleration: String,
+    /// Chat mode: "standard" (llama.cpp's chat page) | "openwebui".
+    #[serde(default)]
+    pub chat_ui: String,
+    /// Open WebUI install record: { version, python, files }.
+    #[serde(default)]
+    pub webui: Option<Value>,
     pub models: Vec<ModelEntry>,
 }
 
@@ -78,9 +89,12 @@ pub fn find_root() -> Option<PathBuf> {
     if let Ok(cwd) = std::env::current_dir() {
         candidates.push(cwd);
     }
-    candidates
-        .into_iter()
-        .find(|c| c.join("Stowaway").join("config").join("package.json").is_file())
+    candidates.into_iter().find(|c| {
+        c.join("Stowaway")
+            .join("config")
+            .join("package.json")
+            .is_file()
+    })
 }
 
 pub fn read_package(root: &Path) -> Result<Package, String> {
@@ -88,7 +102,8 @@ pub fn read_package(root: &Path) -> Result<Package, String> {
     let text = std::fs::read_to_string(&p).map_err(|_| {
         "This USB package is incomplete: Stowaway/config/package.json is missing. Prepare the USB again with Stowaway Builder.".to_string()
     })?;
-    serde_json::from_str(&text).map_err(|e| format!("The package settings are damaged ({e}). Prepare the USB again."))
+    serde_json::from_str(&text)
+        .map_err(|e| format!("The package settings are damaged ({e}). Prepare the USB again."))
 }
 
 /// Small settings file on the USB: theme, recent folders.

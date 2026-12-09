@@ -6,6 +6,7 @@ mod docs;
 mod procs;
 mod runtime;
 mod usb;
+mod webui;
 
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -20,6 +21,8 @@ struct Core {
     procs: procs::Procs,
     model: Mutex<Option<runtime::Model>>,
     agent: Mutex<Option<runtime::Agent>>,
+    /// Open WebUI's port, when the USB uses it for chat.
+    webui: Mutex<Option<u16>>,
     booted: Mutex<bool>,
 }
 type S<'a> = State<'a, Arc<Core>>;
@@ -43,7 +46,11 @@ fn info(core: S) -> Value {
             s.available_memory()
         })
         .unwrap_or(0);
-    let settings = core.root.as_ref().map(|r| usb::load_settings(r)).unwrap_or_else(|| json!({}));
+    let settings = core
+        .root
+        .as_ref()
+        .map(|r| usb::load_settings(r))
+        .unwrap_or_else(|| json!({}));
     let err = match (&core.root, &core.pkg) {
         (None, _) => Some("Stowaway can't find its files. Start it from the top of the prepared USB drive (next to the Stowaway folder).".to_string()),
         (Some(r), None) => usb::read_package(r).err(),
@@ -59,9 +66,27 @@ fn info(core: S) -> Value {
     })
 }
 
-/// Starts the model (and the agent in Agent mode) once; progress arrives as `status` events.
+/// Which model to start: the one asked for, else the one used last time, else the default.
+fn pick_model(core: &Core, asked: Option<usize>) -> usize {
+    let Some(pkg) = &core.pkg else { return 0 };
+    if let Some(i) = asked.filter(|i| *i < pkg.models.len()) {
+        return i;
+    }
+    let last = core
+        .root
+        .as_ref()
+        .map(|r| usb::load_settings(r))
+        .and_then(|s| s["model"].as_str().map(String::from));
+    if let Some(i) = last.and_then(|f| pkg.models.iter().position(|m| m.file == f)) {
+        return i;
+    }
+    pkg.models.iter().position(|m| m.default).unwrap_or(0)
+}
+
+/// Starts the model (and the agent in Agent mode, or Open WebUI) once; progress arrives as
+/// `status` events. `model` is the index of the model to start (several can be on one USB).
 #[tauri::command]
-fn boot(app: tauri::AppHandle, core: S) -> Result<(), String> {
+fn boot(app: tauri::AppHandle, core: S, model: Option<usize>) -> Result<(), String> {
     {
         let mut b = core.booted.lock().unwrap();
         if *b {
@@ -69,52 +94,108 @@ fn boot(app: tauri::AppHandle, core: S) -> Result<(), String> {
         }
         *b = true;
     }
+    let index = pick_model(&core, model);
     let core = core.inner().clone();
-    std::thread::spawn(move || {
-        let emit = |phase: &str, text: &str| {
-            let _ = app.emit("status", json!({ "phase": phase, "text": text }));
-        };
-        let (Some(root), Some(pkg)) = (core.root.clone(), core.pkg.clone()) else {
-            emit("error", "No package.");
-            return;
-        };
-        let logs = root.join("Stowaway").join("logs");
-        let _ = std::fs::create_dir_all(&logs);
-        let model = match runtime::start_model(&root, &pkg, &core.procs, &logs, &|t| emit("model", t)) {
-            Ok(m) => m,
-            Err(e) => {
-                emit("error", &e);
-                return;
-            }
-        };
-        let summary = json!({ "backend": model.backend, "name": model.name, "port": model.port });
-        let agent_mode = pkg.mode == "agent";
-        *core.model.lock().unwrap() = Some(model);
-        let _ = app.emit("model-ready", summary);
-        if agent_mode {
-            emit("agent", "Starting the agent…");
-            let data = data_dir(&core);
-            let started = {
-                let m = core.model.lock().unwrap();
-                runtime::start_agent(&root, &pkg, m.as_ref().unwrap(), &data, &core.procs, &logs)
-            };
-            match started {
-                Ok(a) => {
-                    *core.agent.lock().unwrap() = Some(a);
-                    emit("ready", "Agent ready");
-                }
-                Err(e) => emit("error", &e),
-            }
-        } else {
-            emit("ready", "Model ready");
-        }
-    });
+    std::thread::spawn(move || start_all(app, core, index));
     Ok(())
+}
+
+/// Stops the model (and the agent or Open WebUI) and starts another model.
+#[tauri::command]
+fn switch_model(app: tauri::AppHandle, core: S, model: usize) -> Result<(), String> {
+    let n = core.pkg.as_ref().map(|p| p.models.len()).unwrap_or(0);
+    if model >= n {
+        return Err("No such model on this USB.".into());
+    }
+    core.procs.kill_all();
+    *core.model.lock().unwrap() = None;
+    *core.agent.lock().unwrap() = None;
+    *core.webui.lock().unwrap() = None;
+    // The chat page belongs to the old model's server: it is made again for the new one.
+    if let Some(wv) = app.get_webview("chat") {
+        let _ = wv.close();
+    }
+    *core.booted.lock().unwrap() = true;
+    let core = core.inner().clone();
+    std::thread::spawn(move || start_all(app, core, model));
+    Ok(())
+}
+
+fn start_all(app: tauri::AppHandle, core: Arc<Core>, index: usize) {
+    let emit = |phase: &str, text: &str| {
+        let _ = app.emit("status", json!({ "phase": phase, "text": text }));
+    };
+    let (Some(root), Some(pkg)) = (core.root.clone(), core.pkg.clone()) else {
+        emit("error", "No package.");
+        return;
+    };
+    let logs = root.join("Stowaway").join("logs");
+    let _ = std::fs::create_dir_all(&logs);
+    let model = match runtime::start_model(&root, &pkg, index, &core.procs, &logs, &|t| {
+        emit("model", t)
+    }) {
+        Ok(m) => m,
+        Err(e) => {
+            emit("error", &e);
+            return;
+        }
+    };
+    if let Some(entry) = pkg.models.get(index) {
+        let mut s = usb::load_settings(&root);
+        s["model"] = json!(entry.file);
+        usb::save_settings(&root, &s);
+    }
+    let summary =
+        json!({ "backend": model.backend, "name": model.name, "port": model.port, "index": index });
+    *core.model.lock().unwrap() = Some(model);
+    let _ = app.emit("model-ready", summary);
+    let data = data_dir(&core);
+    if pkg.mode == "agent" {
+        emit("agent", "Starting the agent…");
+        let started = {
+            let m = core.model.lock().unwrap();
+            runtime::start_agent(&root, &pkg, m.as_ref().unwrap(), &data, &core.procs, &logs)
+        };
+        match started {
+            Ok(a) => {
+                *core.agent.lock().unwrap() = Some(a);
+                emit("ready", "Agent ready");
+            }
+            Err(e) => emit("error", &e),
+        }
+    } else if pkg.chat_ui == "openwebui" {
+        let started = {
+            let m = core.model.lock().unwrap();
+            webui::start(
+                &root,
+                &pkg,
+                m.as_ref().unwrap(),
+                &data,
+                &core.procs,
+                &logs,
+                &|t| emit("webui", t),
+            )
+        };
+        match started {
+            Ok(w) => {
+                *core.webui.lock().unwrap() = Some(w.port);
+                emit("ready", "Open WebUI ready");
+            }
+            Err(e) => emit("error", &e),
+        }
+    } else {
+        emit("ready", "Model ready");
+    }
 }
 
 /// Bridge to the agent's HTTP API (keeps the password out of the page).
 #[tauri::command]
-async fn agent(core: S<'_>, method: String, path: String, body: Option<Value>) -> Result<Value, String> {
+async fn agent(
+    core: S<'_>,
+    method: String,
+    path: String,
+    body: Option<Value>,
+) -> Result<Value, String> {
     if !path.starts_with("/api/") {
         return Err("Not an agent path.".into());
     }
@@ -132,7 +213,13 @@ async fn agent(core: S<'_>, method: String, path: String, body: Option<Value>) -
 fn remember_folder(core: S, path: String) {
     if let Some(root) = &core.root {
         let mut s = usb::load_settings(root);
-        let mut recent: Vec<String> = s["recent"].as_array().cloned().unwrap_or_default().into_iter().filter_map(|v| v.as_str().map(String::from)).collect();
+        let mut recent: Vec<String> = s["recent"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|v| v.as_str().map(String::from))
+            .collect();
         recent.retain(|p| p != &path);
         recent.insert(0, path);
         recent.truncate(6);
@@ -152,10 +239,18 @@ fn save_setting(core: S, key: String, value: Value) {
 
 #[tauri::command]
 fn open_terminal(core: S, folder: String) -> Result<(), String> {
-    let (Some(root), Some(pkg)) = (&core.root, &core.pkg) else { return Err("No package.".into()) };
+    let (Some(root), Some(pkg)) = (&core.root, &core.pkg) else {
+        return Err("No package.".into());
+    };
     let m = core.model.lock().unwrap();
     let m = m.as_ref().ok_or("The model is still loading.")?;
-    runtime::open_terminal(root, pkg, m, &data_dir(&core), std::path::Path::new(&folder))
+    runtime::open_terminal(
+        root,
+        pkg,
+        m,
+        &data_dir(&core),
+        std::path::Path::new(&folder),
+    )
 }
 
 /// Which developer tools this computer has (shown on the folder screen).
@@ -198,7 +293,13 @@ fn place(wv: &tauri::Webview, b: &Bounds) {
 // Must be async: creating a webview from a synchronous command deadlocks on Windows
 // (the command runs on the main thread, which add_child waits for).
 #[tauri::command]
-async fn view_show(app: tauri::AppHandle, core: S<'_>, which: String, url: Option<String>, b: Bounds) -> Result<(), String> {
+async fn view_show(
+    app: tauri::AppHandle,
+    core: S<'_>,
+    which: String,
+    url: Option<String>,
+    b: Bounds,
+) -> Result<(), String> {
     if let Some(wv) = app.get_webview(&which) {
         if let Some(u) = url {
             let parsed: tauri::Url = u.parse().map_err(|_| "Not a web address.")?;
@@ -209,6 +310,10 @@ async fn view_show(app: tauri::AppHandle, core: S<'_>, which: String, url: Optio
     }
     let window = app.get_window("main").ok_or("No window.")?;
     let (start, init) = match which.as_str() {
+        "chat" if core.webui.lock().unwrap().is_some() => {
+            let port = core.webui.lock().unwrap().unwrap_or(0);
+            (format!("http://127.0.0.1:{port}"), None)
+        }
         "chat" => {
             let m = core.model.lock().unwrap();
             let m = m.as_ref().ok_or("The model is still loading.")?;
@@ -221,7 +326,10 @@ async fn view_show(app: tauri::AppHandle, core: S<'_>, which: String, url: Optio
             );
             (origin, Some(script))
         }
-        _ => (url.unwrap_or_else(|| "https://duckduckgo.com/".into()), None),
+        _ => (
+            url.unwrap_or_else(|| "https://duckduckgo.com/".into()),
+            None,
+        ),
     };
     let parsed: tauri::Url = start.parse().map_err(|_| "Not a web address.")?;
     let label = which.clone();
@@ -231,14 +339,23 @@ async fn view_show(app: tauri::AppHandle, core: S<'_>, which: String, url: Optio
         .on_page_load(move |wv, _| {
             let _ = handle.emit("view-url", json!({ "which": label, "url": wv.url().map(|u| u.to_string()).unwrap_or_default() }));
         });
-    if core.pkg.as_ref().map(|p| p.session_logs == "temp").unwrap_or(false) {
+    if core
+        .pkg
+        .as_ref()
+        .map(|p| p.session_logs == "temp")
+        .unwrap_or(false)
+    {
         builder = builder.incognito(true);
     }
     if let Some(s) = init {
         builder = builder.initialization_script(&s);
     }
     window
-        .add_child(builder, LogicalPosition::new(b.x, b.y), LogicalSize::new(b.w.max(1.0), b.h.max(1.0)))
+        .add_child(
+            builder,
+            LogicalPosition::new(b.x, b.y),
+            LogicalSize::new(b.w.max(1.0), b.h.max(1.0)),
+        )
         .map_err(|e| format!("Could not open the page: {e}"))?;
     Ok(())
 }
@@ -268,37 +385,63 @@ fn view_nav(app: tauri::AppHandle, which: String, action: String) {
 fn open_file(folder: String, path: String) -> Result<Option<String>, String> {
     let base = std::path::Path::new(&folder);
     let p = std::path::Path::new(&path);
-    let full = if p.is_absolute() { p.to_path_buf() } else { base.join(p) };
-    let full = full.canonicalize().map_err(|_| format!("{path} is no longer there."))?;
-    let ext = full.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    if ["html", "htm", "pdf", "svg", "png", "jpg", "jpeg", "gif", "webp", "txt"].contains(&ext.as_str()) {
+    let full = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        base.join(p)
+    };
+    let full = full
+        .canonicalize()
+        .map_err(|_| format!("{path} is no longer there."))?;
+    let ext = full
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    if [
+        "html", "htm", "pdf", "svg", "png", "jpg", "jpeg", "gif", "webp", "txt",
+    ]
+    .contains(&ext.as_str())
+    {
         // canonicalize gives \\?\C:\... on Windows; file URLs want the plain form.
-        let plain = full.to_string_lossy().trim_start_matches(r"\\?\").to_string();
-        let url = tauri::Url::from_file_path(&plain).map_err(|_| "Could not open the file.".to_string())?;
+        let plain = full
+            .to_string_lossy()
+            .trim_start_matches(r"\\?\")
+            .to_string();
+        let url = tauri::Url::from_file_path(&plain)
+            .map_err(|_| "Could not open the file.".to_string())?;
         return Ok(Some(url.to_string()));
     }
     #[cfg(windows)]
     let r = {
         use std::os::windows::process::CommandExt;
-        std::process::Command::new("explorer").arg(&full).creation_flags(0x0800_0000).spawn()
+        std::process::Command::new("explorer")
+            .arg(&full)
+            .creation_flags(0x0800_0000)
+            .spawn()
     };
     #[cfg(target_os = "macos")]
     let r = std::process::Command::new("open").arg(&full).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
     let r = std::process::Command::new("xdg-open").arg(&full).spawn();
-    r.map(|_| None).map_err(|e| format!("Could not open the file: {e}"))
+    r.map(|_| None)
+        .map_err(|e| format!("Could not open the file: {e}"))
 }
 
 /// Text of files the user attached to a task (PDF, Word, plain text).
 #[tauri::command]
 async fn read_attachment(path: String) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || attach::read(&path)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || attach::read(&path))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Text of the page open in the browser, fetched again here (the page itself has no access to Stowaway).
 #[tauri::command]
 async fn page_text(app: tauri::AppHandle) -> Result<Value, String> {
-    let url = app.get_webview("browser").and_then(|w| w.url().ok()).ok_or("No page is open.")?;
+    let url = app
+        .get_webview("browser")
+        .and_then(|w| w.url().ok())
+        .ok_or("No page is open.")?;
     let u = url.to_string();
     tauri::async_runtime::spawn_blocking(move || {
         let html = ureq::get(&u)
@@ -319,12 +462,18 @@ fn html_to_text(html: &str) -> (String, String) {
     let title = lower
         .find("<title")
         .and_then(|i| lower[i..].find('>').map(|j| i + j + 1))
-        .and_then(|s| lower[s..].find("</title>").map(|e| html[s..s + e].trim().to_string()))
+        .and_then(|s| {
+            lower[s..]
+                .find("</title>")
+                .map(|e| html[s..s + e].trim().to_string())
+        })
         .unwrap_or_default();
     let mut out = String::with_capacity(html.len() / 3);
     let mut i = 0;
     let bytes = html.as_bytes();
-    let skip = ["script", "style", "noscript", "svg", "nav", "footer", "head"];
+    let skip = [
+        "script", "style", "noscript", "svg", "nav", "footer", "head",
+    ];
     while i < bytes.len() {
         if bytes[i] == b'<' {
             let rest = &lower[i + 1..];
@@ -336,9 +485,11 @@ fn html_to_text(html: &str) -> (String, String) {
                     continue;
                 }
             }
-            let block = ["p", "div", "br", "li", "h1", "h2", "h3", "h4", "tr", "section", "article"]
-                .iter()
-                .any(|t| rest.starts_with(t) || rest.starts_with(&format!("/{t}")));
+            let block = [
+                "p", "div", "br", "li", "h1", "h2", "h3", "h4", "tr", "section", "article",
+            ]
+            .iter()
+            .any(|t| rest.starts_with(t) || rest.starts_with(&format!("/{t}")));
             match lower[i..].find('>') {
                 Some(e) => i += e + 1,
                 None => break,
@@ -359,7 +510,11 @@ fn html_to_text(html: &str) -> (String, String) {
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
         .replace("&#39;", "'");
-    let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let lines: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
     (title, lines.join("\n"))
 }
 
@@ -385,6 +540,7 @@ fn main() {
         procs: procs::Procs::new(),
         model: Mutex::new(None),
         agent: Mutex::new(None),
+        webui: Mutex::new(None),
         booted: Mutex::new(false),
     });
     let for_exit = core.clone();
@@ -407,18 +563,43 @@ fn main() {
                 .min_inner_size(900.0, 600.0)
                 .center()
                 .build()?;
-            let size = window.inner_size()?.to_logical::<f64>(window.scale_factor()?);
+            let size = window
+                .inner_size()?
+                .to_logical::<f64>(window.scale_factor()?);
             let mut main = WebviewBuilder::new("main", WebviewUrl::App("index.html".into()))
                 .data_directory(webview_dir(&core))
                 .auto_resize();
-            if core.pkg.as_ref().map(|p| p.session_logs == "temp").unwrap_or(false) {
+            if core
+                .pkg
+                .as_ref()
+                .map(|p| p.session_logs == "temp")
+                .unwrap_or(false)
+            {
                 main = main.incognito(true);
             }
-            window.add_child(main, LogicalPosition::new(0.0, 0.0), LogicalSize::new(size.width, size.height))?;
+            window.add_child(
+                main,
+                LogicalPosition::new(0.0, 0.0),
+                LogicalSize::new(size.width, size.height),
+            )?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            info, boot, agent, remember_folder, save_setting, open_terminal, check_tools, view_show, view_hide, view_nav, page_text, read_attachment, open_file, quit
+            info,
+            boot,
+            switch_model,
+            agent,
+            remember_folder,
+            save_setting,
+            open_terminal,
+            check_tools,
+            view_show,
+            view_hide,
+            view_nav,
+            page_text,
+            read_attachment,
+            open_file,
+            quit
         ])
         .build(tauri::generate_context!())
         .expect("error while starting Stowaway")

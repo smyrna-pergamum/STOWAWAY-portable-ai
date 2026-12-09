@@ -15,8 +15,10 @@ No internet, no installation, no account.</p>
 > your AI to whatever computer you plug it into.
 
 > [!IMPORTANT]
-> **Status: v0.1.1 released — experimental.** Stowaway Builder (Windows x64 and ARM64) and the Stowaway app for
-> Windows, macOS and Linux are on the [releases page](https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/latest).
+> **Status: v0.2.0 released — experimental.** Download Stowaway Builder (Windows x64 and ARM64) from the
+> [latest release](https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/latest): it puts everything else on
+> the stick. The Stowaway program and Stowaway Agent for each system are on the separate
+> [parts](https://github.com/smyrna-pergamum/STOWAWAY-portable-ai/releases/tag/parts) pre-release, where the builder gets them.
 > Builds are not signed yet, and only Windows has been tested on real hardware. See the [roadmap](#roadmap).
 
 ## What it is
@@ -35,7 +37,16 @@ Two ways to use it:
   and asks you first — *Allow once · Always allow in this folder · Don't allow*. A built-in web browser lets you
   look things up and send a page to the agent. Attach PDF, Word or text files to a task, and ask for a report:
   the agent writes HTML, PDF or Word files — offline.
-- **Chat mode**: talk with the model.
+- **Chat mode**: talk with the model, in the built-in chat page or, if you choose it, in
+  [Open WebUI](https://github.com/open-webui/open-webui) (installed on the stick ahead of time, so it works offline).
+
+Put several models on one stick: Stowaway asks which one to start, and you can change it while it runs.
+
+Stowaway uses the computer's graphics card when it can — NVIDIA (CUDA), any Vulkan card, or Apple Metal — and
+otherwise the processor. Like [Magnitude](https://github.com/magnitudedev/magnitude), it spreads a model over the
+graphics card and RAM: llama.cpp puts as many layers on the card as fit, keeps the rest (and the experts of
+mixture-of-experts models) in RAM, and reads the model from the stick as it goes. Draft tokens taken from the
+conversation itself (n-gram speculative decoding) speed up the agent when it rewrites files.
 
 Already have a STOWAWAY stick? The builder recognizes it, checks every file, repairs what is damaged and updates
 llama.cpp, the agent and the program — without erasing your model, sessions or settings.
@@ -123,11 +134,10 @@ Full details: [DESIGN.md §12](DESIGN.md).
 
 | Version | Scope |
 |---|---|
-| **v0.1** | Windows builder for x64 and ARM64 (Tauri 2 + Rust), Windows/Linux/macOS targets (x64/ARM64), local GGUF + Hugging Face, CPU + Vulkan, agent and chat mode, exFAT, the Stowaway app with built-in browser, file attachments (PDF, Word, text), documents out (HTML, PDF, Word), works offline, recognize / repair / update an existing stick, light/dark theme |
-| v0.2 | Vulkan, CUDA and Metal acceleration |
+| v0.1 | Windows builder for x64 and ARM64 (Tauri 2 + Rust), Windows/Linux/macOS targets (x64/ARM64), local GGUF + Hugging Face, CPU + Vulkan, agent and chat mode, exFAT, the Stowaway app with built-in browser, file attachments (PDF, Word, text), documents out (HTML, PDF, Word), works offline, recognize / repair / update an existing stick, light/dark theme |
+| **v0.2** | NVIDIA CUDA and Apple Metal acceleration, layers fitted to the graphics card's memory, speculative decoding, several models on one stick with a model picker, Open WebUI as an optional chat interface, the stick's own drive icon, releases that hold only the builder |
 | v0.3 | Linux and macOS packages tested on real hardware |
-| v0.4 | Several models on one stick |
-| v0.6 | Open WebUI as an advanced chat package |
+| v0.4 | Magnitude as an optional engine for the model families it supports, if it can run from a USB stick |
 | v1.0 | Signed builds |
 
 ## Repository

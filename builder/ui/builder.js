@@ -14,12 +14,17 @@ const fileIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" st
 const PROGRAM = { windows: "Stowaway.exe", linux: "Stowaway.AppImage", macos: "Stowaway.app" };
 const SCRIPT = { windows: "start-windows.bat", linux: "start-linux.sh", macos: "start-macos.command" };
 // Unpacked size vs. download size, measured on real packages.
-const UNPACK = { llama: 4.0, agent: 2.05 };
+const UNPACK = { llama: 4.0, cuda: 1.6, agent: 2.05 };
 const APP_SIZE = 12 * 1024 * 1024;
+const WEBUI_SIZE = 2.7e9;
+// llama.cpp has CUDA 12 builds only for these systems.
+const CUDA_TARGETS = ["windows-x64", "linux-x64"];
 
 let drives = [];
 let mode = "agent";
-let info = null; // ModelInfo from Rust
+// The models to put on the USB, the first starts by default: [{ info, source, localPath, q }].
+let chosen = [];
+let adding = false; // the model picker is open for one more model
 let source = "hf";
 let localPath = "";
 let pkgs = null; // { llama: [...], agent } for the current target
@@ -91,7 +96,7 @@ function showExisting(e, checking) {
   const when = (e.updated || e.created || "").slice(0, 10);
   $("exSub").innerHTML = [
     `${e.mode === "chat" ? "Chat mode" : "Agent mode"} · ${esc(OSNAME[os] || os)} ${esc(arch || "")} · llama.cpp ${esc(e.llamacpp)}`,
-    model ? `${esc(model.name)} (${gb(model.size)})` : "No model recorded",
+    model ? e.models.map((m) => `${esc(m.name)} (${gb(m.size)})`).join(" · ") : "No model recorded",
     `${e.updated ? "Updated" : "Prepared"} ${esc(when)} · ${e.fileCount} files recorded${e.app ? "" : " · the Stowaway program is missing"}`,
   ].join("<br>");
   const newLlama = !!e.latestLlama && e.latestLlama !== e.llamacpp;
@@ -246,23 +251,58 @@ async function browse() {
   }
 }
 
+// A model was found (Hugging Face) or opened (from this computer): it joins the list.
 function setModel(i) {
-  info = i;
-  $("modelCard").hidden = !info;
-  if (info) {
-    $("mName").textContent = info.name || info.files[0]?.name || "Model";
-    const bits = [info.repo || "From this computer", info.architecture, info.base ? "Text completion model" : info.tools ? "Instruct model with tool use" : "Chat model"];
-    $("mSub").textContent = bits.filter(Boolean).join(" · ");
-    $("mLic").textContent = info.license ? info.license.toUpperCase().slice(0, 18) : "GGUF";
-    const pref = info.files.findIndex((f) => f.quant === "Q4_K_M");
-    $("quant").innerHTML = info.files
-      .map((f, k) => `<option value="${k}" ${k === (pref >= 0 ? pref : 0) ? "selected" : ""}>${esc(f.quant)} · ${gb(f.size)}</option>`)
-      .join("");
-    $("quant").disabled = info.files.length < 2;
+  if (i) {
+    const key = (x) => `${x.info.repo || ""}|${x.localPath || ""}|${x.info.name}`;
+    const pref = i.files.findIndex((f) => f.quant === "Q4_K_M");
+    const item = { info: i, source, localPath: source === "local" ? localPath : "", q: pref >= 0 ? pref : 0 };
+    if (!chosen.some((c) => key(c) === key(item))) chosen.push(item);
+    adding = false;
+    $("hits").hidden = true;
+    $("link").value = "";
+    $("localPath").value = "";
   }
   render();
 }
-const modelFile = () => (info ? info.files[+$("quant").value] : null);
+const fileOf = (c) => c.info.files[c.q];
+const modelFile = () => (chosen[0] ? fileOf(chosen[0]) : null);
+
+function renderChosen() {
+  const agent = mode === "agent";
+  $("chosen").innerHTML = chosen
+    .map((c, k) => {
+      const i = c.info;
+      const f = fileOf(c);
+      const bits = [i.repo || "From this computer", i.architecture, i.base ? "Text completion model" : i.tools ? "Instruct model with tool use" : "Chat model"];
+      let warn = "";
+      if (i.base && agent) warn = "Base model: no tool use, so it can't work in agent mode. Pick an instruct model or switch to chat mode.";
+      else if (i.base) warn = "Base model: continues your text instead of chatting.";
+      else if (agent && !i.tools) warn = "This model's chat template has no tool calls, so the agent can't use it. Pick a model with tool use.";
+      else if (i.gated) warn = "Gated model: accept its license on huggingface.co and add your access token in Advanced settings.";
+      const quants = i.files.map((x, n) => `<option value="${n}" ${n === c.q ? "selected" : ""}>${esc(x.quant)} · ${gb(x.size)}</option>`).join("");
+      const foot = chosen.length < 2 ? "" : k === 0
+        ? `<div class="foot"><span class="def">Starts by default</span><span>Stowaway asks which model to start.</span></div>`
+        : `<div class="foot"><button class="link" type="button" data-def="${k}">Make this the default</button></div>`;
+      return `<div class="card">
+        <div class="top">
+          <div><div class="mname">${esc(i.name || f.name)}</div><div class="msub">${esc(bits.filter(Boolean).join(" · "))}</div></div>
+          <span class="tag first">${esc(i.license ? i.license.toUpperCase().slice(0, 18) : "GGUF")}</span>
+          <span class="tag ${i.tools ? "" : "no"}">${i.tools ? "Tool use" : "No tool use"}</span>
+          <select data-q="${k}" aria-label="Model file" ${i.files.length < 2 ? "disabled" : ""}>${quants}</select>
+          <button class="x" type="button" data-rm="${k}" title="Remove this model" aria-label="Remove this model">✕</button>
+        </div>${foot}${warn ? `<div class="warn">⚠ ${esc(warn)}</div>` : ""}
+      </div>`;
+    })
+    .join("");
+  $("chosen").querySelectorAll("[data-q]").forEach((el) => (el.onchange = () => { chosen[+el.dataset.q].q = +el.value; render(); }));
+  $("chosen").querySelectorAll("[data-rm]").forEach((el) => (el.onclick = () => { chosen.splice(+el.dataset.rm, 1); render(); }));
+  $("chosen").querySelectorAll("[data-def]").forEach((el) => (el.onclick = () => { const [c] = chosen.splice(+el.dataset.def, 1); chosen.unshift(c); render(); }));
+  $("picker").hidden = chosen.length > 0 && !adding;
+  $("addMore").hidden = !chosen.length || adding;
+  $("addMore").textContent = "+ Add another model";
+}
+$("addMore").onclick = () => { adding = true; render(); $("link").focus(); };
 
 // ---------- render ----------
 function render() {
@@ -272,7 +312,14 @@ function render() {
   const agent = mode === "agent";
   const formatting = $("format").checked;
   const f = modelFile();
-  const msize = f ? f.size : 0;
+  const files = chosen.map(fileOf);
+  const msize = files.reduce((a, x) => a + x.size, 0);
+  const biggest = files.reduce((a, x) => Math.max(a, x.size), 0);
+  const webui = !agent && $("chatUi").value === "openwebui";
+  const cudaOk = CUDA_TARGETS.includes(target);
+  $("accel").querySelector('option[value="cuda"]').disabled = !cudaOk;
+  if (!cudaOk && $("accel").value === "cuda") { $("accel").value = "auto"; loadPackages(); }
+  $("uiRow").hidden = agent;
 
   document.querySelectorAll(".mode").forEach((m) => m.classList.toggle("on", m.dataset.mode === mode));
   $("modeHint").textContent = agent ? "You pick the work folder when you start the USB." : "The chat opens in the Stowaway program when you start the USB.";
@@ -283,26 +330,20 @@ function render() {
     $("screen").dataset.mode = mode;
   }
 
-  if (info) {
-    $("mTools").textContent = info.tools ? "Tool use" : "No tool use";
-    $("mTools").classList.toggle("no", !info.tools);
-    let warn = "";
-    if (info.base && agent) warn = "Base model: no tool use, so it can't work in agent mode. Pick an instruct model or switch to chat mode.";
-    else if (info.base) warn = "Base model: continues your text instead of chatting.";
-    else if (agent && !info.tools) warn = "This model's chat template has no tool calls, so the agent can't use it. Pick a model with tool use.";
-    else if (info.gated) warn = "Gated model: accept its license on huggingface.co and add your access token in Advanced settings.";
-    $("mWarn").hidden = !warn;
-    $("mWarn").textContent = warn ? "⚠ " + warn : "";
-  }
+  renderChosen();
 
   // sizes
   const parts = [];
-  if (f) parts.push([`Model · ${info.name || f.name} ${f.quant}`, msize]);
+  chosen.forEach((c) => parts.push([`Model · ${c.info.name || fileOf(c).name} ${fileOf(c).quant}`, fileOf(c).size]));
+  if (webui) parts.push(["Open WebUI (Python and its packages)", WEBUI_SIZE]);
   parts.push(["Stowaway program", APP_SIZE]);
   let pkgNote = "";
   if (pkgs && !pkgs.error) {
     if (agent && pkgs.agent) parts.push(["Agent", pkgs.agent.size * UNPACK.agent]);
-    for (const a of pkgs.llama) parts.push([`llama.cpp ${a.version} · ${a.dest.split("/").pop()}`, a.size * UNPACK.llama]);
+    for (const a of pkgs.llama) {
+      const kind = a.dest.split("/").pop();
+      parts.push([`llama.cpp ${a.version} · ${kind}`, a.size * (kind.startsWith("cuda") ? UNPACK.cuda : UNPACK.llama)]);
+    }
   } else if (pkgs?.error) {
     pkgNote = pkgs.error;
   } else {
@@ -314,19 +355,21 @@ function render() {
   const avail = d ? (formatting ? d.size : d.free) : 0;
   const fits = !!d && total <= avail;
   const after = avail - total;
-  const fat32Block = !!f && !!d && !formatting && d.fs === "FAT32" && msize > 4 * GiB - 1;
+  const fat32Block = !!f && !!d && !formatting && d.fs === "FAT32" && biggest > 4 * GiB - 1;
   const ctxK = Number(adv.aCtx) / 1024;
-  const ramNeed = msize + msize * 0.03 * ctxK + 0.5 * GiB;
+  const ramNeed = biggest + biggest * 0.03 * ctxK + 0.5 * GiB;
   const writeMin = Math.max(1, Math.round(total / (25 * 1024 * 1024) / 60));
   const warns = [];
   if (pkgNote) warns.push(["err", pkgNote]);
   if (f && d) {
     if (!fits) warns.push(["err", `Not enough space: the package needs ${gb(total)}, but only ${gb(avail)} is free on ${d.letter}:.` + (formatting ? "" : " Free up space or turn on Format USB.")]);
-    if (fat32Block) warns.push(["err", `${d.letter}: uses FAT32, which can't store files larger than 4 GB. The model is ${gb(msize)}. Turn on Format USB to switch to exFAT.`]);
+    if (fat32Block) warns.push(["err", `${d.letter}: uses FAT32, which can't store files larger than 4 GB. The largest model is ${gb(biggest)}. Turn on Format USB to switch to exFAT.`]);
     else if (!formatting && d.fs === "FAT32") warns.push(["warn", `${d.letter}: uses FAT32. This model fits, but larger models won't. exFAT is recommended.`]);
     else if (!formatting && d.fs && d.fs !== "exFAT" && d.fs !== "FAT32") warns.push(["warn", `${d.letter}: uses ${d.fs}, which macOS and Linux may only read. exFAT works everywhere.`]);
     if (fits && after < Math.max(GiB, d.size * 0.05)) warns.push(["warn", `Only ${gb(after)} will be left on the USB. Chats, logs and updates need some room.`]);
-    warns.push(["info", `The computer you plug into needs about ${gb(ramNeed)} of free memory for this model (${Math.round(ctxK)}K context).`]);
+    warns.push(["info", `The computer you plug into needs about ${gb(ramNeed)} of free memory for ${chosen.length > 1 ? "the largest model" : "this model"} (${Math.round(ctxK)}K context). A graphics card takes part of it.`]);
+    if (webui) warns.push(["info", "Open WebUI is downloaded and installed for the target system while the USB is prepared (about 1 GB to download). It takes a minute or two to start from the USB."]);
+    if ($("accel").value === "cuda") warns.push(["info", "NVIDIA CUDA needs an NVIDIA graphics card with a driver from 2023 or newer. Other computers use Vulkan or the processor."]);
     warns.push(["info", `Writing takes about ${writeMin} min on a typical USB stick (25 MB/s). Faster sticks take less.`]);
     if (agent) warns.push(["info", "Without a graphics card the first agent answer can take a few minutes."]);
   }
@@ -351,7 +394,9 @@ function render() {
   if (agent) items.push(["Agent", ""]);
   items.push([pkgs?.llama?.[0] ? `llama.cpp ${pkgs.llama[0].version}` : "llama.cpp (newest build)", ""]);
   items.push([SCRIPT[os], ""]);
-  items.push(f ? [`${info.name || f.name} · ${f.quant}`, ""] : ["No model selected", "muted"]);
+  if (webui) items.push(["Open WebUI", ""]);
+  if (chosen.length) chosen.forEach((c, k) => items.push([`${c.info.name || fileOf(c).name} · ${fileOf(c).quant}${chosen.length > 1 && k === 0 ? " (default)" : ""}`, ""]));
+  else items.push(["No model selected", "muted"]);
   $("files").innerHTML = items.map(([t, c]) => `<li class="${c}">${fileIcon}<span>${esc(t)}</span></li>`).join("");
   $("sum").hidden = !f;
   if (f) {
@@ -377,7 +422,7 @@ function render() {
   let status = "Ready to prepare", dot = "", ok = true;
   if (!d) { status = "Plug in a USB drive"; dot = "busy"; ok = false; }
   else if (!f) { status = "Pick a model to continue"; dot = "busy"; ok = false; }
-  else if (agent && (info.base || !info.tools)) { status = "This model can't run in agent mode"; dot = "bad"; ok = false; }
+  else if (agent && chosen.some((c) => c.info.base || !c.info.tools)) { status = chosen.length > 1 ? "A model can't run in agent mode: remove it" : "This model can't run in agent mode"; dot = "bad"; ok = false; }
   else if (pkgs?.error) { status = "Packages for this system could not be found"; dot = "bad"; ok = false; }
   else if (!pkgs) { status = "Looking up llama.cpp and agent packages…"; dot = "busy"; ok = false; }
   else if (!fits) { status = "Not enough space on the drive"; dot = "bad"; ok = false; }
@@ -409,17 +454,21 @@ function job() {
     onlyUsbModel: !adv.aOnline,
     llamaBuild: adv.aBuild,
     hfToken: adv.aToken || null,
-    model: {
-      source,
-      repo: info.repo ?? null,
-      revision: info.revision ?? null,
-      file: source === "hf" ? f.name : localPath,
-      size: f.size,
-      sha256: f.sha256 ?? null,
-      name: info.name || f.name,
-      license: info.license ?? null,
-      tools: !!info.tools,
-    },
+    models: chosen.map((c) => {
+      const f = fileOf(c);
+      return {
+        source: c.source,
+        repo: c.info.repo ?? null,
+        revision: c.info.revision ?? null,
+        file: c.source === "hf" ? f.name : c.localPath,
+        size: f.size,
+        sha256: f.sha256 ?? null,
+        name: c.info.name || f.name,
+        license: c.info.license ?? null,
+        tools: !!c.info.tools,
+      };
+    }),
+    chatUi: $("chatUi").value,
   };
 }
 
@@ -543,11 +592,11 @@ $("aSave").onclick = () => {
 
 // ---------- wiring ----------
 document.querySelectorAll(".mode").forEach((m) => m.addEventListener("click", () => { mode = m.dataset.mode; loadPackages(); render(); }));
-["drive", "quant", "format", "screen", "hist"].forEach((id) => $(id).addEventListener("change", render));
+["drive", "format", "screen", "hist", "chatUi"].forEach((id) => $(id).addEventListener("change", render));
 $("drive").addEventListener("change", inspectDrive);
 ["target", "accel"].forEach((id) => $(id).addEventListener("change", () => { loadPackages(); render(); }));
-$("srcHf").onclick = () => { source = "hf"; setModel(null); $("srcHf").classList.add("on"); $("srcLocal").classList.remove("on"); $("hfBox").hidden = false; $("localBox").hidden = true; };
-$("srcLocal").onclick = () => { source = "local"; setModel(null); $("hits").hidden = true; $("srcLocal").classList.add("on"); $("srcHf").classList.remove("on"); $("hfBox").hidden = true; $("localBox").hidden = false; };
+$("srcHf").onclick = () => { source = "hf"; $("srcHf").classList.add("on"); $("srcLocal").classList.remove("on"); $("hfBox").hidden = false; $("localBox").hidden = true; };
+$("srcLocal").onclick = () => { source = "local"; $("hits").hidden = true; $("srcLocal").classList.add("on"); $("srcHf").classList.remove("on"); $("hfBox").hidden = true; $("localBox").hidden = false; };
 $("fetch").onclick = find;
 $("link").addEventListener("keydown", (e) => { if (e.key === "Enter") find(); });
 $("browse").onclick = browse;

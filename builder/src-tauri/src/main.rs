@@ -3,12 +3,13 @@
 
 mod drives;
 mod fetch;
-mod model;
 mod maintain;
+mod model;
 mod package;
 mod releases;
 mod templates;
 mod util;
+mod webui;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -23,22 +24,30 @@ struct AppState {
 
 #[tauri::command]
 async fn list_drives() -> Res<Vec<drives::Drive>> {
-    tauri::async_runtime::spawn_blocking(drives::list).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(drives::list)
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 async fn hf_search(query: String) -> Res<Vec<model::RepoHit>> {
-    tauri::async_runtime::spawn_blocking(move || model::search(&query)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || model::search(&query))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 async fn hf_files(repo: String) -> Res<model::ModelInfo> {
-    tauri::async_runtime::spawn_blocking(move || model::repo_files(&repo)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || model::repo_files(&repo))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 async fn local_model(path: String) -> Res<model::ModelInfo> {
-    tauri::async_runtime::spawn_blocking(move || model::local_info(&path)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || model::local_info(&path))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[derive(serde::Serialize)]
@@ -54,7 +63,11 @@ async fn packages(target: String, accel: String, mode: String, build: String) ->
     tauri::async_runtime::spawn_blocking(move || {
         Ok(Packages {
             llama: releases::llama(&target, &accel, &build)?,
-            agent: if mode == "agent" { Some(releases::agent(&target)?) } else { None },
+            agent: if mode == "agent" {
+                Some(releases::agent(&target)?)
+            } else {
+                None
+            },
         })
     })
     .await
@@ -90,9 +103,17 @@ fn prepare(app: tauri::AppHandle, state: State<AppState>, job: package::Job) -> 
 
 /// What is already on a drive: a Stowaway package, its versions, and what is newer.
 #[tauri::command]
-async fn inspect_usb(app: tauri::AppHandle, letter: String, online: bool) -> Res<maintain::Existing> {
+async fn inspect_usb(
+    app: tauri::AppHandle,
+    letter: String,
+    online: bool,
+) -> Res<maintain::Existing> {
     let res = app.path().resource_dir().ok();
-    let l: String = letter.chars().filter(|c| c.is_ascii_alphabetic()).take(1).collect();
+    let l: String = letter
+        .chars()
+        .filter(|c| c.is_ascii_alphabetic())
+        .take(1)
+        .collect();
     tauri::async_runtime::spawn_blocking(move || Ok(maintain::inspect(&l, res, online)))
         .await
         .map_err(|e| e.to_string())?
@@ -133,12 +154,20 @@ fn cancel(state: State<AppState>) {
 
 #[tauri::command]
 fn open_path(path: String) -> Res<()> {
-    std::process::Command::new("explorer.exe").arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
+    std::process::Command::new("explorer.exe")
+        .arg(path)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 async fn eject(letter: String) -> Res<()> {
-    let l: String = letter.chars().filter(|c| c.is_ascii_alphabetic()).take(1).collect();
+    let l: String = letter
+        .chars()
+        .filter(|c| c.is_ascii_alphabetic())
+        .take(1)
+        .collect();
     if l.is_empty() {
         return Err("No drive.".into());
     }
@@ -158,7 +187,17 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
-            list_drives, hf_search, hf_files, local_model, packages, prepare, inspect_usb, maintain, cancel, open_path, eject
+            list_drives,
+            hf_search,
+            hf_files,
+            local_model,
+            packages,
+            prepare,
+            inspect_usb,
+            maintain,
+            cancel,
+            open_path,
+            eject
         ])
         .run(tauri::generate_context!())
         .expect("error while running Stowaway Builder");
@@ -173,11 +212,20 @@ mod online {
         let hits = crate::model::search("qwen3.5 4b").unwrap();
         println!("search: {} hits, first {}", hits.len(), hits[0].id);
         let info = crate::model::repo_files("unsloth/Qwen3.5-4B-GGUF").unwrap();
-        println!("repo: tools={} base={} files={} license={:?}", info.tools, info.base, info.files.len(), info.license);
+        println!(
+            "repo: tools={} base={} files={} license={:?}",
+            info.tools,
+            info.base,
+            info.files.len(),
+            info.license
+        );
         assert!(info.tools && !info.files.is_empty());
         for b in ["latest", "tested"] {
             let l = crate::releases::llama("windows-x64", "auto", b).unwrap();
-            println!("llama {b}: {:?}", l.iter().map(|a| (&a.name, a.size)).collect::<Vec<_>>());
+            println!(
+                "llama {b}: {:?}",
+                l.iter().map(|a| (&a.name, a.size)).collect::<Vec<_>>()
+            );
         }
         for t in crate::releases::TARGETS {
             let l = crate::releases::llama(t, "cpu", "latest").unwrap();
@@ -188,7 +236,10 @@ mod online {
         let p = "D:/AI-USB/models/qwen3.5-4b.gguf";
         if std::path::Path::new(p).exists() {
             let m = crate::model::local_info(p).unwrap();
-            println!("local: {:?} arch={:?} ctx={:?} tools={} lic={:?}", m.name, m.architecture, m.context_length, m.tools, m.license);
+            println!(
+                "local: {:?} arch={:?} ctx={:?} tools={} lic={:?}",
+                m.name, m.architecture, m.context_length, m.tools, m.license
+            );
         }
     }
 }
@@ -199,15 +250,23 @@ mod e2e {
     #[test]
     #[ignore]
     fn prepare_d() {
-        let drive = crate::drives::list().unwrap().into_iter().find(|d| d.letter == "D").expect("USB D: missing");
+        let drive = crate::drives::list()
+            .unwrap()
+            .into_iter()
+            .find(|d| d.letter == "D")
+            .expect("USB D: missing");
         let job: crate::package::Job = serde_json::from_value(serde_json::json!({
             "drive": drive, "format": false, "label": "STOWAWAY", "target": "windows-x64", "accel": "auto",
             "mode": "agent", "startScreen": "app", "sessionLogs": "usb", "permEdit": "ask", "permShell": "ask",
             "permWeb": "ask", "ctx": 16384, "ngl": "Auto", "port": 18080, "onlyUsbModel": false, "llamaBuild": "latest",
             "hfToken": null,
-            "model": { "source": "local", "repo": null, "revision": null, "file": "D:/AI-USB/models/qwen3.5-4b.gguf",
-                       "size": std::fs::metadata("D:/AI-USB/models/qwen3.5-4b.gguf").unwrap().len(), "sha256": null,
-                       "name": "Qwen3.5 4B", "license": "apache-2.0", "tools": true }
+            "models": [
+                { "source": "local", "repo": null, "revision": null, "file": "C:/Users/Januam/Desktop/qwen3.5-4b.gguf",
+                  "size": std::fs::metadata("C:/Users/Januam/Desktop/qwen3.5-4b.gguf").unwrap().len(), "sha256": null,
+                  "name": "Qwen3.5 4B", "license": "apache-2.0", "tools": true },
+                { "source": "local", "repo": null, "revision": null, "file": "C:/Users/Januam/Downloads/qwen2.5-0.5b-instruct-q2_k.gguf",
+                  "size": std::fs::metadata("C:/Users/Januam/Downloads/qwen2.5-0.5b-instruct-q2_k.gguf").unwrap().len(), "sha256": null,
+                  "name": "Qwen2.5 0.5B Instruct", "license": "apache-2.0", "tools": true }]
         })).unwrap();
         let cancel = std::sync::atomic::AtomicBool::new(false);
         let last = std::sync::Mutex::new(String::new());
@@ -231,7 +290,11 @@ mod e2e_maintain {
     #[test]
     #[ignore]
     fn repair_d() {
-        let drive = crate::drives::list().unwrap().into_iter().find(|d| d.letter == "D").expect("USB D: missing");
+        let drive = crate::drives::list()
+            .unwrap()
+            .into_iter()
+            .find(|d| d.letter == "D")
+            .expect("USB D: missing");
         let res = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/release");
         let before = crate::maintain::inspect("D", Some(res.clone()), true);
         println!("{before:#?}");
@@ -264,12 +327,19 @@ mod e2e_maintain {
         let out = crate::maintain::run(&job(true), Some(res.clone()), &cancel, &emit).unwrap();
         println!("{out:#?}");
         assert!(out.damaged.iter().any(|d| d.ends_with("cpu/ggml-base.dll")));
-        assert!(out.damaged.iter().any(|d| d.ends_with("vulkan/ggml-base.dll")));
+        assert!(out
+            .damaged
+            .iter()
+            .any(|d| d.ends_with("vulkan/ggml-base.dll")));
         assert!(std::path::Path::new("D:/Stowaway/start-windows.bat").is_file());
 
         let again = crate::maintain::run(&job(false), Some(res), &cancel, &emit).unwrap();
         println!("{again:#?}");
-        assert!(again.damaged.is_empty(), "still damaged: {:?}", again.damaged);
+        assert!(
+            again.damaged.is_empty(),
+            "still damaged: {:?}",
+            again.damaged
+        );
         assert!(again.done.is_empty());
     }
 }

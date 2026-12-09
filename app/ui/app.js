@@ -7,6 +7,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 
 let INFO = null; // info() from Rust
 let agentMode = true;
+let webuiMode = false; // chat in Open WebUI
 let agentReady = false;
 let modelReady = false;
 let folder = null;
@@ -527,7 +528,12 @@ listen("status", ({ payload: s }) => {
     $("mStatus").textContent = "Model: " + s.text.replace(/….*$/, "…");
   }
   if (s.phase === "agent") $("aStatus").textContent = "Agent: starting…";
+  if (s.phase === "webui") $("bootText").textContent = s.text;
   if (s.phase === "ready") {
+    if (webuiMode) {
+      $("bootView").hidden = true;
+      if (tab === "work") showView("chat");
+    }
     if (agentMode) {
       agentReady = true;
       $("aStatus").textContent = "Agent: ready";
@@ -541,14 +547,76 @@ listen("model-ready", ({ payload: m }) => {
   modelReady = true;
   $("mDot").className = "dot ok";
   $("mStatus").textContent = `Model: ${m.name} · ${m.backend}`;
-  $("bootView").hidden = true;
+  $("switchModel").hidden = (INFO?.package?.models?.length ?? 0) < 2;
   updateChecks();
+  if (webuiMode) {
+    // Open WebUI starts next; the chat shows when it is ready.
+    $("bootTitle").textContent = "Starting Open WebUI";
+    $("bootText").textContent = "Open WebUI starts after the model. This takes a minute or two from a USB stick.";
+    return;
+  }
+  $("bootView").hidden = true;
   if (agentMode) {
     if (!folder) showWelcome();
   } else if (tab === "work") {
     showView("chat");
   }
 });
+
+// ---------- several models on one USB ----------
+function showPicker() {
+  const pkg = INFO.package;
+  const free = INFO.freeMemory || 0;
+  const last = INFO.settings?.model;
+  const lastIdx = Math.max(0, pkg.models.findIndex((m) => m.file === last));
+  const def = last ? lastIdx : Math.max(0, pkg.models.findIndex((m) => m.default));
+  $("pickList").innerHTML = pkg.models
+    .map((m, i) => {
+      const need = (m.size || 0) * (1 + 0.03 * (pkg.server.ctx / 1024)) + 512 * 1048576;
+      const tight = free && need > free;
+      const note = [`${((m.size || 0) / 1073741824).toFixed(1)} GB`, m.tools ? "tool use" : "", i === def ? (last ? "used last time" : "default") : ""].filter(Boolean).join(" · ");
+      return `<div data-i="${i}" class="${i === def ? "last" : ""}" tabindex="0"><b>${esc(m.name)}</b><small class="${tight ? "tight" : ""}">${esc(note)}${tight ? " · may not fit in free memory" : ""}</small></div>`;
+    })
+    .join("");
+  $("pickList").querySelectorAll("[data-i]").forEach((d) => {
+    const go = () => pickModel(+d.dataset.i);
+    d.onclick = go;
+    d.onkeydown = (e) => e.key === "Enter" && go();
+  });
+  hideViews();
+  $("welcome").hidden = true;
+  $("pickView").hidden = false;
+}
+let booted = false;
+async function pickModel(i) {
+  $("pickView").hidden = true;
+  $("bootView").hidden = false;
+  $("bootBar").hidden = false;
+  $("bootTitle").textContent = "Starting Stowaway";
+  $("bootText").textContent = "Loading the model…";
+  if (!booted) {
+    booted = true;
+    await invoke("boot", { model: i });
+    return;
+  }
+  modelReady = false;
+  agentReady = false;
+  $("mDot").className = "dot";
+  $("mStatus").textContent = "Model: starting…";
+  $("aStatus").textContent = agentMode ? "Agent: waiting for the model" : "";
+  $("switchModel").hidden = true;
+  try {
+    await invoke("switch_model", { model: i });
+  } catch (e) {
+    await dialog.message(String(e), { title: "Stowaway", kind: "error" });
+  }
+}
+$("switchModel").onclick = () => !agentBusy() && showPicker();
+const agentBusy = () => {
+  if (!busy) return false;
+  dialog.message("The agent is still working. Stop the task first, then change the model.", { title: "Stowaway", kind: "info" });
+  return true;
+};
 
 $("quit").onclick = () => invoke("quit");
 
@@ -566,12 +634,14 @@ $("quit").onclick = () => invoke("quit");
   }
   const pkg = INFO.package;
   agentMode = pkg.mode === "agent";
+  webuiMode = !agentMode && pkg.chatUi === "openwebui";
   $("tabWork").textContent = agentMode ? "Agent" : "Chat";
   $("tabModels").hidden = !agentMode;
   $("logStatus").textContent = pkg.sessionLogs === "temp" ? "Logs: temporary session" : "Logs: saved on USB";
   $("aStatus").textContent = agentMode ? "Agent: waiting for the model" : "";
-  const need = (pkg.models[0]?.size ?? 0) * (1 + 0.03 * (pkg.server.ctx / 1024)) + 512 * 1048576;
-  if (INFO.freeMemory && need > INFO.freeMemory) {
+  const first = pkg.models.find((m) => m.file === INFO.settings?.model) ?? pkg.models.find((m) => m.default) ?? pkg.models[0];
+  const need = (first?.size ?? 0) * (1 + 0.03 * (pkg.server.ctx / 1024)) + 512 * 1048576;
+  if (pkg.models.length < 2 && INFO.freeMemory && need > INFO.freeMemory) {
     $("bootText").textContent = `This model needs about ${(need / 1073741824).toFixed(1)} GB of memory; this computer has ${(INFO.freeMemory / 1073741824).toFixed(1)} GB free. Close other programs if loading fails.`;
   }
   setTab("work");
@@ -582,7 +652,13 @@ $("quit").onclick = () => invoke("quit");
     $("offlineBar").hidden = !!t.online;
     updateChecks();
   });
-  await invoke("boot");
+  if (pkg.models.length > 1) {
+    $("bootView").hidden = true;
+    showPicker();
+    return;
+  }
+  booted = true;
+  await invoke("boot", { model: null });
 })();
 window.addEventListener("online", () => { $("offlineBar").hidden = true; $("netStatus").textContent = "Internet: connected"; });
 window.addEventListener("offline", () => { $("offlineBar").hidden = false; $("netStatus").textContent = "Internet: offline"; });

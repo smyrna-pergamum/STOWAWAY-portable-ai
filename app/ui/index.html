@@ -109,7 +109,7 @@
   .statusbar .dot.ok { background: var(--ok); }
   .statusbar .dot.bad { background: var(--danger); }
   .statusbar .stop { margin-left: auto; }
-  .overlay { position: absolute; inset: 44px 0 0 0; background: var(--veil); display: flex; align-items: center; justify-content: center; z-index: 5; }
+  .overlay { position: absolute; inset: 44px 0 32px 0; background: var(--veil); display: flex; align-items: center; justify-content: center; z-index: 5; }
   .wcard { width: 480px; text-align: center; }
   .wcard h2 { font-size: 26px; margin: 10px 0 6px; }
   .wcard p { color: var(--ink-2); margin: 0 0 20px; line-height: 1.5; }
@@ -118,6 +118,11 @@
   .recent div:first-child { border-top: 0; }
   .recent div:hover { background: var(--soft-2); }
   .recent small { color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .models div { align-items: center; }
+  .models div b { font-weight: 600; }
+  .models div.last { background: var(--teal-soft); }
+  .models .tight { color: var(--warn-ink); }
+  .statusbar .swap { height: 22px; padding: 0 8px; font-size: 12px; }
   .checks { display: flex; justify-content: center; gap: 16px; font-size: 13px; color: var(--ink-2); margin-top: 16px; flex-wrap: wrap; }
   .checks .y::before { content: "\2713  "; color: var(--ok); font-weight: 700; }
   .checks .n::before { content: "\2715  "; color: var(--ink-3); font-weight: 700; }
@@ -212,6 +217,7 @@
 
   <div class="statusbar">
     <span><span class="dot" id="mDot"></span><span id="mStatus">Model: starting…</span></span>
+    <button class="btn sm swap" id="switchModel" hidden title="Start another model from this USB">Change model</button>
     <span id="aStatus"></span>
     <span id="netStatus"></span>
     <span id="logStatus"></span>
@@ -226,6 +232,15 @@
       <button class="primary" id="pick" style="height:40px;padding:0 24px">Choose folder…</button>
       <div class="recent" id="recent" hidden></div>
       <div class="checks" id="checks"></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="pickView" hidden>
+    <div class="wcard">
+      <img src="icon.png" width="64" height="64" alt="">
+      <h2>Which model?</h2>
+      <p>This USB carries several models. Bigger models answer better but need more memory and start slower.</p>
+      <div class="recent models" id="pickList"></div>
     </div>
   </div>
 
