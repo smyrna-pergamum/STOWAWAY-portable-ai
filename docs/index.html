@@ -524,12 +524,13 @@
     [[200,180,2],[680,220,1.5],[780,380,2],[150,600,1.5],[830,540,1],[480,160,1.5],[600,780,1]].forEach(([x,y,r]) => {
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.fill();
     });
-    // Scale photo to fit, centered
+    // Scale photo to fill canvas (cover), shift up to centre the USB body
     const iw = art.naturalWidth || art.width;
     const ih = art.naturalHeight || art.height;
-    const sc = Math.min(1024 / iw, 1024 / ih) * 0.9;
+    const sc = Math.max(1024 / iw, 1024 / ih) * 0.96;
     const dw = iw * sc, dh = ih * sc;
-    const dx = (1024 - dw) / 2, dy = (1024 - dh) / 2;
+    const dx = (1024 - dw) / 2;
+    const dy = (1024 - dh) / 2 - 60;  // shift up: USB sits lower in the photo
     // Temp canvas: draw photo then strip white background
     const tmp = document.createElement('canvas');
     tmp.width = tmp.height = 1024;
@@ -543,6 +544,26 @@
     }
     tg.putImageData(imgData, 0, 0);
     ctx.drawImage(tmp, 0, 0);
+    // USB trident symbol on the brushed-silver cap (STOWAWAY green)
+    ctx.save();
+    ctx.translate(430, 390);
+    ctx.rotate(-1.26);         // align with cap tilt (~-72°)
+    ctx.globalAlpha = 0.72;
+    ctx.fillStyle = '#0ae448';
+    ctx.strokeStyle = '#0ae448';
+    const sz = 55;
+    ctx.lineWidth = sz * 0.1;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(0, sz*0.55); ctx.lineTo(0, -sz*0.1); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-sz*0.42,-sz*0.1); ctx.lineTo(sz*0.42,-sz*0.1); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-sz*0.42,-sz*0.1); ctx.lineTo(-sz*0.42,-sz*0.55); ctx.stroke();
+    ctx.fillRect(-sz*0.52,-sz*0.67,sz*0.22,sz*0.16);
+    ctx.beginPath(); ctx.moveTo(sz*0.42,-sz*0.1); ctx.lineTo(sz*0.42,-sz*0.52); ctx.stroke();
+    ctx.beginPath(); ctx.arc(sz*0.42,-sz*0.63,sz*0.11,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0,sz*0.68,sz*0.19,0,Math.PI*2); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.restore();
     const globe = FX && FX.SnowGlobe(host, { image: c, size: 0.8, bleed: 0.45, snowCount: reduced ? 4000 : 9000, intro: !reduced, onShake: drop });
     if (!globe) {
       const f = document.createElement('div');
