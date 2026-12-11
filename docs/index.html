@@ -509,16 +509,40 @@
     addEventListener('pointerdown', drop);
   }
 
-  // ---- snow globe with the STOWAWAY icon inside
+  // ---- snow globe — real USB photo, white bg removed in canvas
   const host = document.getElementById('globe');
   const art = new Image();
   art.onload = () => {
     const c = document.createElement('canvas');
     c.width = c.height = 1024;
-    const g = c.getContext('2d');
-    g.fillStyle = '#050a12';
-    g.fillRect(0, 0, 1024, 1024);
-    g.drawImage(art, 0, 0, 1024, 1024);
+    const ctx = c.getContext('2d');
+    // Dark space background
+    ctx.fillStyle = '#060b14';
+    ctx.fillRect(0, 0, 1024, 1024);
+    // A few stars for depth
+    ctx.fillStyle = '#cfe7ff';
+    [[200,180,2],[680,220,1.5],[780,380,2],[150,600,1.5],[830,540,1],[480,160,1.5],[600,780,1]].forEach(([x,y,r]) => {
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.fill();
+    });
+    // Scale photo to fit, centered
+    const iw = art.naturalWidth || art.width;
+    const ih = art.naturalHeight || art.height;
+    const sc = Math.min(1024 / iw, 1024 / ih) * 0.9;
+    const dw = iw * sc, dh = ih * sc;
+    const dx = (1024 - dw) / 2, dy = (1024 - dh) / 2;
+    // Temp canvas: draw photo then strip white background
+    const tmp = document.createElement('canvas');
+    tmp.width = tmp.height = 1024;
+    const tg = tmp.getContext('2d');
+    tg.drawImage(art, dx, dy, dw, dh);
+    const imgData = tg.getImageData(0, 0, 1024, 1024);
+    const d = imgData.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const br = (d[i] + d[i+1] + d[i+2]) / 3;
+      if (br > 228) d[i+3] = Math.round(Math.max(0, (255 - br) * (255 / 27)));
+    }
+    tg.putImageData(imgData, 0, 0);
+    ctx.drawImage(tmp, 0, 0);
     const globe = FX && FX.SnowGlobe(host, { image: c, size: 0.8, bleed: 0.45, snowCount: reduced ? 4000 : 9000, intro: !reduced, onShake: drop });
     if (!globe) {
       const f = document.createElement('div');
@@ -526,7 +550,7 @@
       host.appendChild(f);
     }
   };
-  art.src = 'icon.svg?v=3';
+  art.src = 'usb.webp?v=1';
 
   // ---- GSAP motion
   if (!window.gsap || reduced) return;
