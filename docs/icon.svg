@@ -7,103 +7,123 @@
       <stop offset="1" stop-color="#050a12"/>
     </radialGradient>
     <linearGradient id="gBody" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#292929"/>
-      <stop offset="0.4" stop-color="#1b1b1b"/>
-      <stop offset="1" stop-color="#0e0e0e"/>
+      <stop offset="0" stop-color="#2e2e2e"/>
+      <stop offset="0.3" stop-color="#1e1e1e"/>
+      <stop offset="0.75" stop-color="#121212"/>
+      <stop offset="1" stop-color="#080808"/>
     </linearGradient>
     <linearGradient id="gCap" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#d6d6d6"/>
-      <stop offset="0.2" stop-color="#ececec"/>
-      <stop offset="0.5" stop-color="#e0e0e0"/>
-      <stop offset="0.8" stop-color="#c4c4c4"/>
-      <stop offset="1" stop-color="#a4a4a4"/>
+      <stop offset="0" stop-color="#d2d2d2"/>
+      <stop offset="0.18" stop-color="#ebebeb"/>
+      <stop offset="0.5" stop-color="#dedede"/>
+      <stop offset="0.82" stop-color="#c0c0c0"/>
+      <stop offset="1" stop-color="#9c9c9c"/>
     </linearGradient>
     <linearGradient id="gConn" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#c8c8c8"/>
-      <stop offset="0.5" stop-color="#9e9e9e"/>
-      <stop offset="1" stop-color="#7e7e7e"/>
+      <stop offset="0.5" stop-color="#9c9c9c"/>
+      <stop offset="1" stop-color="#787878"/>
     </linearGradient>
-    <radialGradient id="gPivot" cx="38%" cy="30%" r="65%">
-      <stop offset="0" stop-color="#e4e4e4"/>
-      <stop offset="0.5" stop-color="#bdbdbd"/>
-      <stop offset="1" stop-color="#888"/>
+    <radialGradient id="gPivot" cx="36%" cy="28%" r="68%">
+      <stop offset="0" stop-color="#e6e6e6"/>
+      <stop offset="0.5" stop-color="#c0c0c0"/>
+      <stop offset="1" stop-color="#848484"/>
     </radialGradient>
-    <filter id="fLED" x="-120%" y="-120%" width="340%" height="340%">
-      <feGaussianBlur in="SourceGraphic" stdDeviation="10" result="b"/>
+    <filter id="fLED" x="-180%" y="-180%" width="460%" height="460%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="14" result="b"/>
       <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
     <filter id="fShadow">
-      <feDropShadow dx="4" dy="10" stdDeviation="14" flood-color="#000" flood-opacity="0.65"/>
+      <feDropShadow dx="8" dy="16" stdDeviation="22" flood-color="#000" flood-opacity="0.72"/>
     </filter>
   </defs>
 
   <!-- App icon background -->
   <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#bg)"/>
 
-  <!-- ═══ USB BODY (dark plastic) ═══ -->
-  <rect x="388" y="538" width="390" height="104" rx="30" fill="url(#gBody)" filter="url(#fShadow)"/>
-  <!-- top-edge highlight -->
-  <rect x="405" y="540" width="355" height="3" rx="1.5" fill="#fff" opacity="0.06"/>
-  <!-- bottom-edge shadow line -->
-  <rect x="405" y="639" width="355" height="2" rx="1" fill="#000" opacity="0.55"/>
+  <!-- ═══ CAP (drawn first so pivot ring covers the join) ═══ -->
+  <g transform="rotate(-130, 376, 608)">
+    <rect x="376" y="542" width="358" height="132" rx="36" fill="url(#gCap)"/>
+    <!-- brushed metal lines -->
+    <rect x="398" y="549" width="316" height="1.5" fill="#f8f8f8" opacity="0.6"/>
+    <rect x="398" y="555" width="316" height="1"   fill="#eeeeee" opacity="0.42"/>
+    <rect x="398" y="560" width="316" height="1"   fill="#f4f4f4" opacity="0.36"/>
+    <rect x="398" y="566" width="316" height="1.5" fill="#ececec" opacity="0.44"/>
+    <rect x="398" y="572" width="316" height="1"   fill="#f8f8f8" opacity="0.3"/>
+    <rect x="398" y="577" width="316" height="1.2" fill="#ffffff" opacity="0.22"/>
+    <rect x="398" y="582" width="316" height="1"   fill="#f2f2f2" opacity="0.34"/>
+    <rect x="398" y="588" width="316" height="1.5" fill="#eaeaea" opacity="0.42"/>
+    <rect x="398" y="594" width="316" height="1"   fill="#f4f4f4" opacity="0.34"/>
+    <rect x="398" y="600" width="316" height="1.5" fill="#f0f0f0" opacity="0.3"/>
+    <rect x="398" y="606" width="316" height="1"   fill="#eaeaea" opacity="0.4"/>
+    <rect x="398" y="612" width="316" height="1.5" fill="#ffffff" opacity="0.18"/>
+    <rect x="398" y="618" width="316" height="1"   fill="#e4e4e4" opacity="0.4"/>
+    <rect x="398" y="624" width="316" height="1.5" fill="#dadada" opacity="0.46"/>
+    <rect x="398" y="630" width="316" height="1"   fill="#e0e0e0" opacity="0.37"/>
+    <rect x="398" y="636" width="316" height="1"   fill="#d4d4d4" opacity="0.44"/>
+    <rect x="398" y="642" width="316" height="1.5" fill="#cacaca" opacity="0.48"/>
+    <rect x="398" y="648" width="316" height="1"   fill="#d4d4d4" opacity="0.37"/>
+    <rect x="398" y="654" width="316" height="1"   fill="#c0c0c0" opacity="0.44"/>
+    <rect x="398" y="660" width="316" height="1.5" fill="#b8b8b8" opacity="0.48"/>
+    <rect x="398" y="666" width="316" height="1"   fill="#c4c4c4" opacity="0.38"/>
+    <!-- top sheen -->
+    <rect x="393" y="545" width="336" height="24" rx="12" fill="#fff" opacity="0.09"/>
+    <!-- bottom shadow ridge -->
+    <rect x="393" y="663" width="336" height="10" rx="5" fill="#787878" opacity="0.22"/>
+    <!-- keyring hole -->
+    <circle cx="722" cy="608" r="28" fill="none" stroke="#b4b4b4" stroke-width="13"/>
+    <circle cx="722" cy="608" r="28" fill="none" stroke="#e6e6e6" stroke-width="3" opacity="0.46"/>
+  </g>
 
-  <!-- ═══ ACTIVITY LED (green brand colour) ═══ -->
-  <ellipse cx="520" cy="590" rx="7" ry="12" fill="#0ae448" filter="url(#fLED)"/>
-  <ellipse cx="520" cy="590" rx="7" ry="12" fill="#0ae448"/>
+  <!-- ═══ USB BODY ═══ -->
+  <rect x="345" y="542" width="514" height="132" rx="36" fill="url(#gBody)" filter="url(#fShadow)"/>
+  <!-- top-edge highlight -->
+  <rect x="368" y="544" width="470" height="4" rx="2" fill="#fff" opacity="0.07"/>
+  <!-- bottom-edge shadow -->
+  <rect x="368" y="671" width="470" height="3" rx="1.5" fill="#000" opacity="0.62"/>
+  <!-- horizontal texture grooves -->
+  <rect x="460" y="568" width="358" height="1.2" fill="#3a3a3a" opacity="0.7"/>
+  <rect x="460" y="582" width="358" height="1"   fill="#3a3a3a" opacity="0.6"/>
+  <rect x="460" y="596" width="358" height="1.2" fill="#3a3a3a" opacity="0.6"/>
+  <rect x="460" y="610" width="358" height="1"   fill="#3a3a3a" opacity="0.6"/>
+  <rect x="460" y="624" width="358" height="1.2" fill="#3a3a3a" opacity="0.6"/>
+  <rect x="460" y="638" width="358" height="1"   fill="#3a3a3a" opacity="0.6"/>
+  <rect x="460" y="652" width="358" height="1.2" fill="#3a3a3a" opacity="0.6"/>
+
+  <!-- ═══ ACTIVITY LED ═══ -->
+  <ellipse cx="618" cy="608" rx="8" ry="14" fill="#0ae448" filter="url(#fLED)"/>
+  <ellipse cx="618" cy="608" rx="8" ry="14" fill="#0ae448"/>
 
   <!-- ═══ USB TYPE-A CONNECTOR ═══ -->
   <!-- outer shell -->
-  <rect x="775" y="550" width="94" height="80" rx="6" fill="url(#gConn)"/>
-  <!-- inner cavity -->
-  <rect x="786" y="563" width="73" height="37" rx="3" fill="#141414"/>
-  <!-- plastic tongue -->
-  <rect x="789" y="566" width="67" height="31" rx="2" fill="#c89a52"/>
-  <!-- contact pads -->
-  <rect x="794" y="570" width="57" height="4" rx="1" fill="#a07840"/>
-  <rect x="794" y="579" width="57" height="4" rx="1" fill="#a07840"/>
-  <!-- bottom rib -->
-  <rect x="786" y="600" width="73" height="10" rx="3" fill="#b4b4b4"/>
+  <rect x="856" y="556" width="108" height="108" rx="8" fill="url(#gConn)"/>
   <!-- top sheen -->
-  <rect x="776" y="551" width="92" height="8" rx="4" fill="#fff" opacity="0.1"/>
+  <rect x="857" y="557" width="106" height="12" rx="6" fill="#fff" opacity="0.11"/>
+  <!-- inner dark cavity -->
+  <rect x="868" y="571" width="86" height="48" rx="4" fill="#141414"/>
+  <!-- plastic tongue -->
+  <rect x="872" y="575" width="78" height="40" rx="3" fill="#c89a52"/>
+  <!-- contact pads -->
+  <rect x="877" y="579" width="68" height="6" rx="2" fill="#a07840"/>
+  <rect x="877" y="591" width="68" height="6" rx="2" fill="#a07840"/>
+  <rect x="877" y="603" width="68" height="4" rx="1" fill="#a07840" opacity="0.65"/>
+  <!-- side notch strips -->
+  <rect x="868" y="619" width="86" height="13" rx="4" fill="#b8b8b8"/>
+  <rect x="868" y="632" width="86" height="11" rx="3" fill="#acacac"/>
+  <!-- bottom edge -->
+  <rect x="857" y="652" width="106" height="10" rx="5" fill="#848484" opacity="0.5"/>
 
   <!-- ═══ PIVOT RING ═══ -->
-  <circle cx="420" cy="590" r="52" fill="url(#gPivot)"/>
-  <circle cx="420" cy="590" r="43" fill="#1c1c1c"/>
-  <!-- screw detail -->
-  <circle cx="420" cy="590" r="12" fill="#2b2b2b"/>
-  <line x1="413" y1="590" x2="427" y2="590" stroke="#484848" stroke-width="2.5" stroke-linecap="round"/>
-  <line x1="420" y1="583" x2="420" y2="597" stroke="#484848" stroke-width="2.5" stroke-linecap="round"/>
-  <!-- rim highlight -->
-  <circle cx="420" cy="590" r="52" fill="none" stroke="#f0f0f0" stroke-width="2" opacity="0.14"/>
-
-  <!-- ═══ CAP (brushed silver, open ≈130° CCW from body) ═══ -->
-  <g transform="rotate(-130, 420, 590)">
-    <!-- main cap rect -->
-    <rect x="420" y="547" width="318" height="86" rx="30" fill="url(#gCap)"/>
-
-    <!-- brushed metal lines (within cap bounds) -->
-    <rect x="440" y="553" width="278" height="1.2" fill="#f8f8f8" opacity="0.55"/>
-    <rect x="440" y="559" width="278" height="1"   fill="#eeeeee" opacity="0.38"/>
-    <rect x="440" y="564" width="278" height="1"   fill="#f4f4f4" opacity="0.32"/>
-    <rect x="440" y="570" width="278" height="1.2" fill="#ececec" opacity="0.4"/>
-    <rect x="440" y="576" width="278" height="1"   fill="#f8f8f8" opacity="0.28"/>
-    <rect x="440" y="582" width="278" height="1.2" fill="#ffffff" opacity="0.18"/>
-    <rect x="440" y="588" width="278" height="1"   fill="#f0f0f0" opacity="0.3"/>
-    <rect x="440" y="594" width="278" height="1.2" fill="#e8e8e8" opacity="0.38"/>
-    <rect x="440" y="600" width="278" height="1"   fill="#f4f4f4" opacity="0.3"/>
-    <rect x="440" y="606" width="278" height="1"   fill="#e0e0e0" opacity="0.4"/>
-    <rect x="440" y="612" width="278" height="1.2" fill="#d8d8d8" opacity="0.44"/>
-    <rect x="440" y="618" width="278" height="1"   fill="#e0e0e0" opacity="0.35"/>
-    <rect x="440" y="623" width="278" height="1"   fill="#c8c8c8" opacity="0.4"/>
-
-    <!-- top sheen -->
-    <rect x="435" y="550" width="288" height="18" rx="9" fill="#fff" opacity="0.08"/>
-    <!-- bottom shadow ridge -->
-    <rect x="435" y="624" width="288" height="7"  rx="3" fill="#888" opacity="0.17"/>
-
-    <!-- keyring ring at cap tip -->
-    <circle cx="726" cy="590" r="23" fill="none" stroke="#b8b8b8" stroke-width="10"/>
-    <circle cx="726" cy="590" r="23" fill="none" stroke="#e8e8e8" stroke-width="2.5" opacity="0.4"/>
-  </g>
+  <circle cx="376" cy="608" r="66" fill="url(#gPivot)"/>
+  <circle cx="376" cy="608" r="56" fill="#1e1e1e"/>
+  <!-- screw head recessed -->
+  <circle cx="376" cy="608" r="20" fill="#2a2a2a"/>
+  <circle cx="376" cy="608" r="13" fill="#343434"/>
+  <!-- phillips cross -->
+  <line x1="367" y1="608" x2="385" y2="608" stroke="#525252" stroke-width="3.5" stroke-linecap="round"/>
+  <line x1="376" y1="599" x2="376" y2="617" stroke="#525252" stroke-width="3.5" stroke-linecap="round"/>
+  <!-- outer ring highlight -->
+  <circle cx="376" cy="608" r="66" fill="none" stroke="#f0f0f0" stroke-width="2.5" opacity="0.14"/>
+  <circle cx="376" cy="608" r="56" fill="none" stroke="#f0f0f0" stroke-width="1.5" opacity="0.08"/>
 
 </svg>
